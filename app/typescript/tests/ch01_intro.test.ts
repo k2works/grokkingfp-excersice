@@ -214,7 +214,7 @@ describe('第1章: 関数型プログラミング入門', () => {
     })
   })
 
-  describe('1.6 fp-ts の pipe を使った関数合成', () => {
+  describe('1.6 Effect の pipe を使った関数合成', () => {
     describe('transformString', () => {
       it('大文字に変換して反転する', () => {
         expect(transformString('hello')).toBe('OLLEH')

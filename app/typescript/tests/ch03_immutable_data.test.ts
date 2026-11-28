@@ -26,9 +26,9 @@ import {
   removeFromSet,
   updateMap,
   removeKey,
-  appendWithFpts,
-  prependWithFpts,
-  concatWithFpts,
+  appendWithEffect,
+  prependWithEffect,
+  concatWithEffect,
 } from '../src/ch03_immutable_data.js'
 
 describe('第3章: イミュータブルなデータ操作', () => {
@@ -220,22 +220,22 @@ describe('第3章: イミュータブルなデータ操作', () => {
     })
   })
 
-  describe('3.8 fp-ts を使ったイミュータブル操作', () => {
-    describe('appendWithFpts', () => {
+  describe('3.8 Effect を使ったイミュータブル操作', () => {
+    describe('appendWithEffect', () => {
       it('要素を追加する', () => {
-        expect(appendWithFpts(['a', 'b'], 'c')).toEqual(['a', 'b', 'c'])
+        expect(appendWithEffect(['a', 'b'], 'c')).toEqual(['a', 'b', 'c'])
       })
     })
 
-    describe('prependWithFpts', () => {
+    describe('prependWithEffect', () => {
       it('先頭に要素を追加する', () => {
-        expect(prependWithFpts(['b', 'c'], 'a')).toEqual(['a', 'b', 'c'])
+        expect(prependWithEffect(['b', 'c'], 'a')).toEqual(['a', 'b', 'c'])
       })
     })
 
-    describe('concatWithFpts', () => {
+    describe('concatWithEffect', () => {
       it('リストを連結する', () => {
-        expect(concatWithFpts(['a', 'b'], ['c', 'd'])).toEqual(['a', 'b', 'c', 'd'])
+        expect(concatWithEffect(['a', 'b'], ['c', 'd'])).toEqual(['a', 'b', 'c', 'd'])
       })
     })
   })

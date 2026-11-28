@@ -8,9 +8,7 @@
  * 純粋関数はテストが容易で、コードの予測可能性が向上します。
  */
 
-import { pipe, flow } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
-import * as O from 'fp-ts/Option'
+import { Array as Arr, Option, flow, pipe } from 'effect'
 
 // =============================================================================
 // 2.1 純粋関数の基本
@@ -192,7 +190,7 @@ export const countVowels = (s: string): number => {
 }
 
 // =============================================================================
-// 2.7 リスト操作の純粋関数（fp-ts を使用）
+// 2.7 リスト操作の純粋関数（Effect の Array を使用）
 // =============================================================================
 
 /**
@@ -205,7 +203,7 @@ export const countVowels = (s: string): number => {
 export const doubleAll = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.map((n) => n * 2)
+    Arr.map((n) => n * 2)
   )
 
 /**
@@ -218,7 +216,7 @@ export const doubleAll = (numbers: readonly number[]): readonly number[] =>
 export const filterPositive = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.filter((n) => n > 0)
+    Arr.filter((n) => n > 0)
   )
 
 /**
@@ -234,7 +232,7 @@ export const filterPositive = (numbers: readonly number[]): readonly number[] =>
 export const findLongest = (words: readonly string[]): string =>
   pipe(
     words,
-    RA.reduce('', (longest, word) => (word.length > longest.length ? word : longest))
+    Arr.reduce('', (longest, word) => (word.length > longest.length ? word : longest))
   )
 
 /**
@@ -250,7 +248,7 @@ export const findLongest = (words: readonly string[]): string =>
 export const allPositive = (numbers: readonly number[]): boolean =>
   pipe(
     numbers,
-    RA.every((n) => n > 0)
+    Arr.every((n) => n > 0)
   )
 
 /**
@@ -264,7 +262,7 @@ export const allPositive = (numbers: readonly number[]): boolean =>
 export const anyNegative = (numbers: readonly number[]): boolean =>
   pipe(
     numbers,
-    RA.some((n) => n < 0)
+    Arr.some((n) => n < 0)
   )
 
 /**
@@ -277,7 +275,7 @@ export const anyNegative = (numbers: readonly number[]): boolean =>
 export const sumList = (numbers: readonly number[]): number =>
   pipe(
     numbers,
-    RA.reduce(0, (acc, n) => acc + n)
+    Arr.reduce(0, (acc, n) => acc + n)
   )
 
 /**
@@ -289,11 +287,11 @@ export const sumList = (numbers: readonly number[]): number =>
  * average([1, 2, 3, 4, 5]) // => some(3)
  * average([]) // => none
  */
-export const average = (numbers: readonly number[]): O.Option<number> =>
+export const average = (numbers: readonly number[]): Option.Option<number> =>
   pipe(
     numbers,
-    O.fromPredicate((arr) => arr.length > 0),
-    O.map((arr) => sumList(arr) / arr.length)
+    Option.liftPredicate((arr: readonly number[]) => arr.length > 0),
+    Option.map((arr) => sumList(arr) / arr.length)
   )
 
 // =============================================================================
@@ -340,7 +338,7 @@ export const compose = <A, B, C>(f: (b: B) => C, g: (a: A) => B): ((a: A) => C) 
   (a) => f(g(a))
 
 /**
- * fp-ts の flow を使った関数合成。
+ * Effect の flow を使った関数合成。
  * flow(f, g)(x) = g(f(x))
  *
  * @example

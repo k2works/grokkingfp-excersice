@@ -2,12 +2,10 @@
  * 第6章: Option 型による安全なエラーハンドリング
  *
  * null や例外に頼らず、Option を使って型安全にエラーを扱う方法を学びます。
- * fp-ts では Option<A> は Some<A> または None を表します。
+ * Effect の Option<A> は Some<A> または None を表します。
  */
 
-import { pipe } from 'fp-ts/function'
-import * as O from 'fp-ts/Option'
-import * as RA from 'fp-ts/ReadonlyArray'
+import { Array as Arr, Option, Order, pipe } from 'effect'
 
 // =============================================================================
 // 6.1 Option の基本
@@ -20,8 +18,8 @@ import * as RA from 'fp-ts/ReadonlyArray'
  * safeDivide(10, 2) // => some(5)
  * safeDivide(10, 0) // => none
  */
-export const safeDivide = (a: number, b: number): O.Option<number> =>
-  b === 0 ? O.none : O.some(Math.floor(a / b))
+export const safeDivide = (a: number, b: number): Option.Option<number> =>
+  b === 0 ? Option.none() : Option.some(Math.floor(a / b))
 
 /**
  * 文字列を数値に安全に変換する。
@@ -30,9 +28,9 @@ export const safeDivide = (a: number, b: number): O.Option<number> =>
  * parseNumber("42") // => some(42)
  * parseNumber("abc") // => none
  */
-export const parseNumber = (s: string): O.Option<number> => {
+export const parseNumber = (s: string): Option.Option<number> => {
   const n = parseInt(s, 10)
-  return isNaN(n) ? O.none : O.some(n)
+  return isNaN(n) ? Option.none() : Option.some(n)
 }
 
 /**
@@ -42,8 +40,8 @@ export const parseNumber = (s: string): O.Option<number> => {
  * safeHead([1, 2, 3]) // => some(1)
  * safeHead([]) // => none
  */
-export const safeHead = <T>(arr: readonly T[]): O.Option<T> =>
-  pipe(arr, RA.head)
+export const safeHead = <T>(arr: readonly T[]): Option.Option<T> =>
+  Arr.head(arr)
 
 /**
  * 配列の最後の要素を安全に取得する。
@@ -52,8 +50,8 @@ export const safeHead = <T>(arr: readonly T[]): O.Option<T> =>
  * safeLast([1, 2, 3]) // => some(3)
  * safeLast([]) // => none
  */
-export const safeLast = <T>(arr: readonly T[]): O.Option<T> =>
-  pipe(arr, RA.last)
+export const safeLast = <T>(arr: readonly T[]): Option.Option<T> =>
+  Arr.last(arr)
 
 /**
  * 配列の指定したインデックスの要素を安全に取得する。
@@ -62,8 +60,8 @@ export const safeLast = <T>(arr: readonly T[]): O.Option<T> =>
  * safeGet([1, 2, 3], 1) // => some(2)
  * safeGet([1, 2, 3], 10) // => none
  */
-export const safeGet = <T>(arr: readonly T[], index: number): O.Option<T> =>
-  pipe(arr, RA.lookup(index))
+export const safeGet = <T>(arr: readonly T[], index: number): Option.Option<T> =>
+  Arr.get(arr, index)
 
 // =============================================================================
 // 6.2 TV番組のパース例
@@ -90,12 +88,12 @@ export const createTvShow = (
  * extractName("Breaking Bad (2008-2013)") // => some("Breaking Bad")
  * extractName("(2008-2013)") // => none
  */
-export const extractName = (rawShow: string): O.Option<string> => {
+export const extractName = (rawShow: string): Option.Option<string> => {
   const bracketOpen = rawShow.indexOf('(')
   if (bracketOpen > 0) {
-    return O.some(rawShow.substring(0, bracketOpen).trim())
+    return Option.some(rawShow.substring(0, bracketOpen).trim())
   }
-  return O.none
+  return Option.none()
 }
 
 /**
@@ -105,14 +103,14 @@ export const extractName = (rawShow: string): O.Option<string> => {
  * extractYearStart("Breaking Bad (2008-2013)") // => some(2008)
  * extractYearStart("Chernobyl (2019)") // => none (ダッシュがない)
  */
-export const extractYearStart = (rawShow: string): O.Option<number> => {
+export const extractYearStart = (rawShow: string): Option.Option<number> => {
   const bracketOpen = rawShow.indexOf('(')
   const dash = rawShow.indexOf('-')
   if (bracketOpen !== -1 && dash > bracketOpen + 1) {
     const yearStr = rawShow.substring(bracketOpen + 1, dash)
     return parseNumber(yearStr)
   }
-  return O.none
+  return Option.none()
 }
 
 /**
@@ -122,14 +120,14 @@ export const extractYearStart = (rawShow: string): O.Option<number> => {
  * extractYearEnd("Breaking Bad (2008-2013)") // => some(2013)
  * extractYearEnd("Chernobyl (2019)") // => none (ダッシュがない)
  */
-export const extractYearEnd = (rawShow: string): O.Option<number> => {
+export const extractYearEnd = (rawShow: string): Option.Option<number> => {
   const dash = rawShow.indexOf('-')
   const bracketClose = rawShow.indexOf(')')
   if (dash !== -1 && bracketClose > dash + 1) {
     const yearStr = rawShow.substring(dash + 1, bracketClose)
     return parseNumber(yearStr)
   }
-  return O.none
+  return Option.none()
 }
 
 /**
@@ -139,7 +137,7 @@ export const extractYearEnd = (rawShow: string): O.Option<number> => {
  * extractSingleYear("Chernobyl (2019)") // => some(2019)
  * extractSingleYear("Breaking Bad (2008-2013)") // => none
  */
-export const extractSingleYear = (rawShow: string): O.Option<number> => {
+export const extractSingleYear = (rawShow: string): Option.Option<number> => {
   const dash = rawShow.indexOf('-')
   const bracketOpen = rawShow.indexOf('(')
   const bracketClose = rawShow.indexOf(')')
@@ -147,7 +145,7 @@ export const extractSingleYear = (rawShow: string): O.Option<number> => {
     const yearStr = rawShow.substring(bracketOpen + 1, bracketClose)
     return parseNumber(yearStr)
   }
-  return O.none
+  return Option.none()
 }
 
 /**
@@ -163,24 +161,19 @@ export const extractSingleYear = (rawShow: string): O.Option<number> => {
  * parseShow("Invalid")
  * // => none
  */
-export const parseShow = (rawShow: string): O.Option<TvShow> =>
-  pipe(
-    O.Do,
-    O.bind('title', () => extractName(rawShow)),
-    O.bind('start', () =>
-      pipe(
-        extractYearStart(rawShow),
-        O.orElse(() => extractSingleYear(rawShow))
-      )
-    ),
-    O.bind('end', () =>
-      pipe(
-        extractYearEnd(rawShow),
-        O.orElse(() => extractSingleYear(rawShow))
-      )
-    ),
-    O.map(({ title, start, end }) => createTvShow(title, start, end))
-  )
+export const parseShow = (rawShow: string): Option.Option<TvShow> =>
+  Option.gen(function* () {
+    const title = yield* extractName(rawShow)
+    const start = yield* pipe(
+      extractYearStart(rawShow),
+      Option.orElse(() => extractSingleYear(rawShow))
+    )
+    const end = yield* pipe(
+      extractYearEnd(rawShow),
+      Option.orElse(() => extractSingleYear(rawShow))
+    )
+    return createTvShow(title, start, end)
+  })
 
 // =============================================================================
 // 6.3 Option の主要操作
@@ -194,21 +187,21 @@ export const parseShow = (rawShow: string): O.Option<TvShow> =>
  * mapOption(none, x => x * 2) // => none
  */
 export const mapOption = <A, B>(
-  opt: O.Option<A>,
+  opt: Option.Option<A>,
   f: (a: A) => B
-): O.Option<B> => pipe(opt, O.map(f))
+): Option.Option<B> => pipe(opt, Option.map(f))
 
 /**
- * Option を返す関数を適用する（flatMap/chain）。
+ * Option を返す関数を適用する（flatMap）。
  *
  * @example
  * flatMapOption(some(10), x => safeDivide(x, 2)) // => some(5)
  * flatMapOption(some(10), x => safeDivide(x, 0)) // => none
  */
 export const flatMapOption = <A, B>(
-  opt: O.Option<A>,
-  f: (a: A) => O.Option<B>
-): O.Option<B> => pipe(opt, O.chain(f))
+  opt: Option.Option<A>,
+  f: (a: A) => Option.Option<B>
+): Option.Option<B> => pipe(opt, Option.flatMap(f))
 
 /**
  * 条件に合わない場合は None にする（filter）。
@@ -218,9 +211,9 @@ export const flatMapOption = <A, B>(
  * filterOption(some(5), x => x > 10) // => none
  */
 export const filterOption = <A>(
-  opt: O.Option<A>,
+  opt: Option.Option<A>,
   predicate: (a: A) => boolean
-): O.Option<A> => pipe(opt, O.filter(predicate))
+): Option.Option<A> => pipe(opt, Option.filter(predicate))
 
 /**
  * None の場合に代替を使用する（orElse）。
@@ -230,9 +223,9 @@ export const filterOption = <A>(
  * orElseOption(some(5), () => some(10)) // => some(5)
  */
 export const orElseOption = <A>(
-  opt: O.Option<A>,
-  alternative: () => O.Option<A>
-): O.Option<A> => pipe(opt, O.orElse(alternative))
+  opt: Option.Option<A>,
+  alternative: () => Option.Option<A>
+): Option.Option<A> => pipe(opt, Option.orElse(alternative))
 
 /**
  * None の場合にデフォルト値を返す（getOrElse）。
@@ -242,9 +235,9 @@ export const orElseOption = <A>(
  * getOrElseOption(none, () => 0) // => 0
  */
 export const getOrElseOption = <A>(
-  opt: O.Option<A>,
+  opt: Option.Option<A>,
   defaultValue: () => A
-): A => pipe(opt, O.getOrElse(defaultValue))
+): A => pipe(opt, Option.getOrElse(defaultValue))
 
 // =============================================================================
 // 6.4 エラーハンドリング戦略
@@ -266,8 +259,8 @@ export const parseShowsBestEffort = (
 ): readonly TvShow[] =>
   pipe(
     rawShows,
-    RA.map(parseShow),
-    RA.compact // None を除去して Some の値だけを抽出
+    Arr.map((rawShow) => parseShow(rawShow)),
+    Arr.getSomes // None を除去して Some の値だけを抽出
   )
 
 /**
@@ -288,8 +281,8 @@ export const parseShowsBestEffort = (
  */
 export const parseShowsAllOrNothing = (
   rawShows: readonly string[]
-): O.Option<readonly TvShow[]> =>
-  pipe(rawShows, RA.traverse(O.Applicative)(parseShow))
+): Option.Option<readonly TvShow[]> =>
+  Option.all(rawShows.map((rawShow) => parseShow(rawShow)))
 
 // =============================================================================
 // 6.5 Option を使った検索
@@ -305,7 +298,7 @@ export const parseShowsAllOrNothing = (
 export const findFirst = <A>(
   arr: readonly A[],
   predicate: (a: A) => boolean
-): O.Option<A> => pipe(arr, RA.findFirst(predicate))
+): Option.Option<A> => Arr.findFirst(arr, (a) => predicate(a))
 
 /**
  * 条件に合う最後の要素を検索する。
@@ -317,7 +310,7 @@ export const findFirst = <A>(
 export const findLast = <A>(
   arr: readonly A[],
   predicate: (a: A) => boolean
-): O.Option<A> => pipe(arr, RA.findLast(predicate))
+): Option.Option<A> => Arr.findLast(arr, (a) => predicate(a))
 
 // =============================================================================
 // 6.6 forall と exists
@@ -333,15 +326,15 @@ export const findLast = <A>(
  * forallOption(none, x => x < 10) // => true (値がないので)
  */
 export const forallOption = <A>(
-  opt: O.Option<A>,
+  opt: Option.Option<A>,
   predicate: (a: A) => boolean
 ): boolean =>
   pipe(
     opt,
-    O.match(
-      () => true,
-      (a) => predicate(a)
-    )
+    Option.match({
+      onNone: () => true,
+      onSome: (a) => predicate(a),
+    })
   )
 
 /**
@@ -354,15 +347,15 @@ export const forallOption = <A>(
  * existsOption(none, x => x < 10) // => false (値がない)
  */
 export const existsOption = <A>(
-  opt: O.Option<A>,
+  opt: Option.Option<A>,
   predicate: (a: A) => boolean
 ): boolean =>
   pipe(
     opt,
-    O.match(
-      () => false,
-      (a) => predicate(a)
-    )
+    Option.match({
+      onNone: () => false,
+      onSome: (a) => predicate(a),
+    })
   )
 
 // =============================================================================
@@ -376,14 +369,7 @@ export const existsOption = <A>(
  * toArray(some(5)) // => [5]
  * toArray(none) // => []
  */
-export const toArray = <A>(opt: O.Option<A>): readonly A[] =>
-  pipe(
-    opt,
-    O.match(
-      () => [] as readonly A[],
-      (a) => [a] as readonly A[]
-    )
-  )
+export const toArray = <A>(opt: Option.Option<A>): readonly A[] => Option.toArray(opt)
 
 /**
  * null/undefined を Option に変換する。
@@ -393,8 +379,8 @@ export const toArray = <A>(opt: O.Option<A>): readonly A[] =>
  * fromNullable(null) // => none
  * fromNullable(undefined) // => none
  */
-export const fromNullable = <A>(a: A | null | undefined): O.Option<A> =>
-  O.fromNullable(a)
+export const fromNullable = <A>(a: A | null | undefined): Option.Option<A> =>
+  Option.fromNullishOr(a)
 
 /**
  * 条件を満たす場合のみ Some を返す。
@@ -406,7 +392,7 @@ export const fromNullable = <A>(a: A | null | undefined): O.Option<A> =>
 export const fromPredicate = <A>(
   a: A,
   predicate: (a: A) => boolean
-): O.Option<A> => (predicate(a) ? O.some(a) : O.none)
+): Option.Option<A> => pipe(a, Option.liftPredicate(predicate))
 
 // =============================================================================
 // 6.8 2つの数値文字列の加算
@@ -420,16 +406,15 @@ export const fromPredicate = <A>(
  * addStrings("10", "20") // => some(30)
  * addStrings("10", "abc") // => none
  */
-export const addStrings = (a: string, b: string): O.Option<number> =>
-  pipe(
-    O.Do,
-    O.bind('x', () => parseNumber(a)),
-    O.bind('y', () => parseNumber(b)),
-    O.map(({ x, y }) => x + y)
-  )
+export const addStrings = (a: string, b: string): Option.Option<number> =>
+  Option.gen(function* () {
+    const x = yield* parseNumber(a)
+    const y = yield* parseNumber(b)
+    return x + y
+  })
 
 // =============================================================================
-// 6.9 Option と ReadonlyArray の組み合わせ
+// 6.9 Option と Array の組み合わせ
 // =============================================================================
 
 /**
@@ -442,8 +427,8 @@ export const addStrings = (a: string, b: string): O.Option<number> =>
  */
 export const traverseArray = <A, B>(
   arr: readonly A[],
-  f: (a: A) => O.Option<B>
-): O.Option<readonly B[]> => pipe(arr, RA.traverse(O.Applicative)(f))
+  f: (a: A) => Option.Option<B>
+): Option.Option<readonly B[]> => Option.all(arr.map((a) => f(a)))
 
 /**
  * 配列内の最大値を安全に取得する。
@@ -452,19 +437,10 @@ export const traverseArray = <A, B>(
  * safeMax([1, 5, 3]) // => some(5)
  * safeMax([]) // => none
  */
-export const safeMax = (numbers: readonly number[]): O.Option<number> =>
-  pipe(
-    numbers,
-    RA.reduce(O.none as O.Option<number>, (acc, n) =>
-      pipe(
-        acc,
-        O.match(
-          () => O.some(n),
-          (max) => O.some(Math.max(max, n))
-        )
-      )
-    )
-  )
+export const safeMax = (numbers: readonly number[]): Option.Option<number> =>
+  Arr.isReadonlyArrayNonEmpty(numbers)
+    ? Option.some(Arr.max(numbers, Order.Number))
+    : Option.none()
 
 /**
  * 配列内の最小値を安全に取得する。
@@ -473,16 +449,7 @@ export const safeMax = (numbers: readonly number[]): O.Option<number> =>
  * safeMin([1, 5, 3]) // => some(1)
  * safeMin([]) // => none
  */
-export const safeMin = (numbers: readonly number[]): O.Option<number> =>
-  pipe(
-    numbers,
-    RA.reduce(O.none as O.Option<number>, (acc, n) =>
-      pipe(
-        acc,
-        O.match(
-          () => O.some(n),
-          (min) => O.some(Math.min(min, n))
-        )
-      )
-    )
-  )
+export const safeMin = (numbers: readonly number[]): Option.Option<number> =>
+  Arr.isReadonlyArrayNonEmpty(numbers)
+    ? Option.some(Arr.min(numbers, Order.Number))
+    : Option.none()

@@ -1,530 +1,246 @@
 /**
- * 第8章: IO モナドのテスト
+ * 第8章: Effect 型のテスト
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import * as IO from 'fp-ts/IO'
-import * as E from 'fp-ts/Either'
-import * as O from 'fp-ts/Option'
-import {
-  pureIO,
-  delayIO,
-  getCurrentTime,
-  getRandomNumber,
-  castTheDieImpure,
-  castTheDie,
-  castTheDieTwice,
-  castTheDieNTimes,
-  mapIO,
-  chainIO,
-  sequenceIO,
-  pureTask,
-  delayedTask,
-  mapTask,
-  chainTask,
-  sequenceTask,
-  rightTask,
-  leftTask,
-  fromPromise,
-  createMeetingTime,
-  meetingsOverlap,
-  possibleMeetings,
-  calendarEntriesApi,
-  scheduledMeetings,
-  orElseTE,
-  retry,
-  retryWithDefault,
-  consoleLog,
-  chainAll,
-  printAndReturn,
-  rightIOE,
-  leftIOE,
-  tryCatchIO,
-  memoizeIO,
-} from '../src/ch08_io.js'
+import { Effect, Random, Result } from 'effect'
+import * as Ch08 from '../src/ch08_io.js'
+import { run, runWithTestClock } from './support.js'
 
-describe('第8章: IO モナド', () => {
-  describe('8.1 IO の基本', () => {
-    describe('pureIO', () => {
-      it('値を IO にラップする', () => {
-        const io = pureIO(42)
-        expect(io()).toBe(42)
-      })
+const inRange = (value: number, min: number, max: number): void => {
+  expect(Number.isInteger(value)).toBe(true)
+  expect(value).toBeGreaterThanOrEqual(min)
+  expect(value).toBeLessThanOrEqual(max)
+}
 
-      it('文字列を IO にラップする', () => {
-        const io = pureIO('hello')
-        expect(io()).toBe('hello')
-      })
+/** 指定回数だけ失敗してから成功する Effect */
+const failingTimes = (times: number) => {
+  let attempts = 0
+  const action = Effect.suspend(() => {
+    attempts++
+    return attempts <= times
+      ? Effect.fail(`failure ${attempts}`)
+      : Effect.succeed(attempts)
+  })
+  return { action, attempts: () => attempts }
+}
+
+describe('第8章: Effect 型', () => {
+  describe('8.1 Effect の基本', () => {
+    it('純粋な値を Effect にラップする', () => {
+      expect(Effect.runSync(Ch08.succeedEffect(42))).toBe(42)
     })
 
-    describe('delayIO', () => {
-      it('サンクを IO にラップする', () => {
-        let counter = 0
-        const io = delayIO(() => {
-          counter++
-          return counter
-        })
-        // まだ実行されていない
-        expect(counter).toBe(0)
-        // 実行
-        const result = io()
-        expect(counter).toBe(1)
-        expect(result).toBe(1)
-      })
+    it('Effect は実行するまで副作用を起こさない', () => {
+      const thunk = vi.fn(() => 1)
+      const effect = Ch08.syncEffect(thunk)
+      expect(thunk).not.toHaveBeenCalled()
+      Effect.runSync(effect)
+      Effect.runSync(effect)
+      expect(thunk).toHaveBeenCalledTimes(2)
     })
 
-    describe('getCurrentTime', () => {
-      it('現在のタイムスタンプを返す', () => {
-        const before = Date.now()
-        const time = getCurrentTime()
-        const after = Date.now()
-        expect(time).toBeGreaterThanOrEqual(before)
-        expect(time).toBeLessThanOrEqual(after)
-      })
+    it('現在時刻は Clock から取得する', async () => {
+      await expect(runWithTestClock(Ch08.getCurrentTime, 0)).resolves.toBe(0)
     })
 
-    describe('getRandomNumber', () => {
-      it('0-1 の間の乱数を返す', () => {
-        const random = getRandomNumber()
-        expect(random).toBeGreaterThanOrEqual(0)
-        expect(random).toBeLessThan(1)
-      })
+    it('乱数は 0 以上 1 未満', () => {
+      const value = Effect.runSync(Ch08.getRandomNumber)
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThan(1)
     })
   })
 
   describe('8.2 サイコロを振る例', () => {
-    describe('castTheDieImpure', () => {
-      it('1-6 の値を返す', () => {
-        for (let i = 0; i < 100; i++) {
-          const result = castTheDieImpure()
-          expect(result).toBeGreaterThanOrEqual(1)
-          expect(result).toBeLessThanOrEqual(6)
-        }
-      })
+    it('castTheDie は 1-6', () => {
+      for (let i = 0; i < 100; i++) {
+        inRange(Effect.runSync(Ch08.castTheDie), 1, 6)
+        inRange(Ch08.castTheDieImpure(), 1, 6)
+      }
     })
 
-    describe('castTheDie', () => {
-      it('IO にラップされた 1-6 の値を返す', () => {
-        for (let i = 0; i < 100; i++) {
-          const result = castTheDie()
-          expect(result).toBeGreaterThanOrEqual(1)
-          expect(result).toBeLessThanOrEqual(6)
-        }
-      })
+    it('シードを固定すると結果を再現できる', () => {
+      const seeded = Ch08.castTheDieNTimes(10).pipe(Random.withSeed('seed'))
+      expect(Effect.runSync(seeded)).toBe(Effect.runSync(seeded))
     })
 
-    describe('castTheDieTwice', () => {
-      it('2-12 の値を返す', () => {
-        for (let i = 0; i < 100; i++) {
-          const result = castTheDieTwice()
-          expect(result).toBeGreaterThanOrEqual(2)
-          expect(result).toBeLessThanOrEqual(12)
-        }
-      })
+    it('castTheDieTwice は 2-12', () => {
+      inRange(Effect.runSync(Ch08.castTheDieTwice), 2, 12)
     })
 
-    describe('castTheDieNTimes', () => {
-      it('0回振ると0を返す', () => {
-        const result = castTheDieNTimes(0)()
-        expect(result).toBe(0)
-      })
-
-      it('1回振ると1-6の値を返す', () => {
-        for (let i = 0; i < 100; i++) {
-          const result = castTheDieNTimes(1)()
-          expect(result).toBeGreaterThanOrEqual(1)
-          expect(result).toBeLessThanOrEqual(6)
-        }
-      })
-
-      it('3回振ると3-18の値を返す', () => {
-        for (let i = 0; i < 100; i++) {
-          const result = castTheDieNTimes(3)()
-          expect(result).toBeGreaterThanOrEqual(3)
-          expect(result).toBeLessThanOrEqual(18)
-        }
-      })
+    it('castTheDieNTimes は n 回分の合計', () => {
+      expect(Effect.runSync(Ch08.castTheDieNTimes(0))).toBe(0)
+      inRange(Effect.runSync(Ch08.castTheDieNTimes(3)), 3, 18)
     })
   })
 
-  describe('8.3 IO の合成', () => {
-    describe('mapIO', () => {
-      it('IO の値を変換する', () => {
-        const io = IO.of(5)
-        const doubled = mapIO(io, (x) => x * 2)
-        expect(doubled()).toBe(10)
-      })
+  describe('8.3 Effect の合成', () => {
+    it('mapEffect は成功値を変換する', () => {
+      const effect = Ch08.mapEffect(Effect.succeed(5), (x) => x * 2)
+      expect(Effect.runSync(effect)).toBe(10)
     })
 
-    describe('chainIO', () => {
-      it('IO を返す関数を適用する', () => {
-        const io = IO.of(5)
-        const result = chainIO(io, (x) => IO.of(x * 2))
-        expect(result()).toBe(10)
-      })
+    it('flatMapEffect は Effect を返す関数を適用する', () => {
+      const effect = Ch08.flatMapEffect(Effect.succeed(5), (x) =>
+        Effect.succeed(x + 1)
+      )
+      expect(Effect.runSync(effect)).toBe(6)
     })
 
-    describe('sequenceIO', () => {
-      it('複数の IO を順番に実行して配列で返す', () => {
-        const ios = [IO.of(1), IO.of(2), IO.of(3)]
-        const combined = sequenceIO(ios)
-        expect(combined()).toEqual([1, 2, 3])
-      })
-
-      it('空の配列の場合は空の配列を返す', () => {
-        const combined = sequenceIO([])
-        expect(combined()).toEqual([])
-      })
+    it('sequenceEffects は順番に実行する', () => {
+      const log: number[] = []
+      const step = (n: number) =>
+        Effect.sync(() => {
+          log.push(n)
+          return n
+        })
+      const effect = Ch08.sequenceEffects([step(1), step(2), step(3)])
+      expect(Effect.runSync(effect)).toEqual([1, 2, 3])
+      expect(log).toEqual([1, 2, 3])
     })
   })
 
-  describe('8.4 Task（非同期 IO）', () => {
-    describe('pureTask', () => {
-      it('値を Task にラップする', async () => {
-        const task = pureTask(42)
-        const result = await task()
-        expect(result).toBe(42)
-      })
-    })
-
-    describe('delayedTask', () => {
-      it('指定ミリ秒後に値を返す', async () => {
-        const start = Date.now()
-        const task = delayedTask(50, 'hello')
-        const result = await task()
-        const elapsed = Date.now() - start
-        expect(result).toBe('hello')
-        expect(elapsed).toBeGreaterThanOrEqual(40)
-      })
-    })
-
-    describe('mapTask', () => {
-      it('Task の値を変換する', async () => {
-        const task = pureTask(5)
-        const doubled = mapTask(task, (x) => x * 2)
-        const result = await doubled()
-        expect(result).toBe(10)
-      })
-    })
-
-    describe('chainTask', () => {
-      it('Task を返す関数を適用する', async () => {
-        const task = pureTask(5)
-        const result = await chainTask(task, (x) => pureTask(x * 2))()
-        expect(result).toBe(10)
-      })
-    })
-
-    describe('sequenceTask', () => {
-      it('複数の Task を順番に実行して配列で返す', async () => {
-        const tasks = [pureTask(1), pureTask(2), pureTask(3)]
-        const combined = sequenceTask(tasks)
-        const result = await combined()
-        expect(result).toEqual([1, 2, 3])
-      })
+  describe('8.4 非同期処理', () => {
+    it('delayedEffect は指定時間後に値を返す', async () => {
+      await expect(
+        runWithTestClock(Ch08.delayedEffect(1000, 'Hello'), 1000)
+      ).resolves.toBe('Hello')
     })
   })
 
-  describe('8.5 TaskEither', () => {
-    describe('rightTask', () => {
-      it('成功値を TaskEither にラップする', async () => {
-        const task = rightTask<string, number>(42)
-        const result = await task()
-        expect(E.isRight(result)).toBe(true)
-        if (E.isRight(result)) {
-          expect(result.right).toBe(42)
-        }
-      })
+  describe('8.5 失敗する可能性のある Effect', () => {
+    it('failEffect は型付きエラーで失敗する', () => {
+      const result = Effect.runSync(Effect.result(Ch08.failEffect('error')))
+      expect(result).toEqual(Result.fail('error'))
     })
 
-    describe('leftTask', () => {
-      it('エラー値を TaskEither にラップする', async () => {
-        const task = leftTask<string, number>('error')
-        const result = await task()
-        expect(E.isLeft(result)).toBe(true)
-        if (E.isLeft(result)) {
-          expect(result.left).toBe('error')
-        }
-      })
+    it('fromPromise は成功値を返す', async () => {
+      await expect(
+        run(Ch08.fromPromise(() => Promise.resolve(42), String))
+      ).resolves.toBe(42)
     })
 
-    describe('fromPromise', () => {
-      it('成功した Promise は right になる', async () => {
-        const task = fromPromise(
-          () => Promise.resolve(42),
-          (e) => String(e)
-        )
-        const result = await task()
-        expect(E.isRight(result)).toBe(true)
-        if (E.isRight(result)) {
-          expect(result.right).toBe(42)
-        }
-      })
+    it('fromPromise は reject をエラー値にする', async () => {
+      const effect = Ch08.fromPromise(
+        () => Promise.reject(new Error('boom')),
+        (e) => (e as Error).message
+      )
+      await expect(run(Effect.flip(effect))).resolves.toBe('boom')
+    })
 
-      it('失敗した Promise は left になる', async () => {
-        const task = fromPromise(
-          () => Promise.reject(new Error('test error')),
-          (e) => (e instanceof Error ? e.message : String(e))
-        )
-        const result = await task()
-        expect(E.isLeft(result)).toBe(true)
-        if (E.isLeft(result)) {
-          expect(result.left).toBe('test error')
-        }
-      })
+    it('trySync は例外をエラー値にする', () => {
+      const ok = Ch08.trySync(() => JSON.parse('1') as number, String)
+      const ng = Ch08.trySync(() => JSON.parse('invalid') as number, String)
+      expect(Effect.runSync(ok)).toBe(1)
+      expect(Effect.runSync(Effect.flip(ng))).toContain('SyntaxError')
     })
   })
 
   describe('8.6 ミーティングスケジューリング', () => {
-    describe('createMeetingTime', () => {
-      it('MeetingTime を作成する', () => {
-        const meeting = createMeetingTime(9, 10)
-        expect(meeting.startHour).toBe(9)
-        expect(meeting.endHour).toBe(10)
-      })
+    const meeting = Ch08.createMeetingTime
+
+    it('重複を判定する', () => {
+      expect(Ch08.meetingsOverlap(meeting(9, 11), meeting(10, 12))).toBe(true)
+      expect(Ch08.meetingsOverlap(meeting(9, 17), meeting(10, 11))).toBe(true)
+      expect(Ch08.meetingsOverlap(meeting(9, 10), meeting(10, 11))).toBe(false)
     })
 
-    describe('meetingsOverlap', () => {
-      it('重複するミーティングを検出する', () => {
-        const m1 = createMeetingTime(9, 11)
-        const m2 = createMeetingTime(10, 12)
-        expect(meetingsOverlap(m1, m2)).toBe(true)
-      })
-
-      it('隣接するミーティングは重複しない', () => {
-        const m1 = createMeetingTime(9, 10)
-        const m2 = createMeetingTime(10, 11)
-        expect(meetingsOverlap(m1, m2)).toBe(false)
-      })
-
-      it('離れたミーティングは重複しない', () => {
-        const m1 = createMeetingTime(9, 10)
-        const m2 = createMeetingTime(14, 15)
-        expect(meetingsOverlap(m1, m2)).toBe(false)
-      })
-
-      it('完全に含まれるミーティングは重複する', () => {
-        const m1 = createMeetingTime(9, 15)
-        const m2 = createMeetingTime(11, 13)
-        expect(meetingsOverlap(m1, m2)).toBe(true)
-      })
+    it('空き時間を計算する', () => {
+      expect(Ch08.possibleMeetings([meeting(9, 10)], 8, 11, 1)).toEqual([
+        meeting(8, 9),
+        meeting(10, 11),
+      ])
+      expect(Ch08.possibleMeetings([meeting(8, 17)], 8, 17, 1)).toEqual([])
     })
 
-    describe('possibleMeetings', () => {
-      it('空き時間を計算する', () => {
-        const existing = [createMeetingTime(9, 10), createMeetingTime(14, 15)]
-        const possible = possibleMeetings(existing, 8, 17, 1)
-        expect(possible).toContainEqual(createMeetingTime(8, 9))
-        expect(possible).toContainEqual(createMeetingTime(10, 11))
-        expect(possible).not.toContainEqual(createMeetingTime(9, 10))
-        expect(possible).not.toContainEqual(createMeetingTime(14, 15))
-      })
-
-      it('全て埋まっている場合は空を返す', () => {
-        const existing = [createMeetingTime(8, 17)]
-        const possible = possibleMeetings(existing, 8, 17, 1)
-        expect(possible).toEqual([])
-      })
+    it('参加者の予定を結合する', async () => {
+      const meetings = await run(Ch08.scheduledMeetings(['Alice', 'Bob']))
+      expect(meetings).toHaveLength(4)
     })
 
-    describe('calendarEntriesApi', () => {
-      it('Alice の予定を取得できる', async () => {
-        const result = await calendarEntriesApi('Alice')()
-        expect(E.isRight(result)).toBe(true)
-        if (E.isRight(result)) {
-          expect(result.right.length).toBe(2)
-        }
-      })
-
-      it('存在しないユーザーはエラーを返す', async () => {
-        const result = await calendarEntriesApi('Unknown')()
-        expect(E.isLeft(result)).toBe(true)
-      })
+    it('存在しない参加者は CalendarNotFoundError になる', async () => {
+      const error = await run(
+        Effect.flip(Ch08.scheduledMeetings(['Alice', 'Carol']))
+      )
+      expect(error._tag).toBe('CalendarNotFoundError')
+      expect(error.attendee).toBe('Carol')
     })
 
-    describe('scheduledMeetings', () => {
-      it('複数の参加者の予定を結合する', async () => {
-        const result = await scheduledMeetings(['Alice', 'Bob'])()
-        expect(E.isRight(result)).toBe(true)
-        if (E.isRight(result)) {
-          expect(result.right.length).toBe(4)
-        }
-      })
-
-      it('存在しないユーザーが含まれるとエラーを返す', async () => {
-        const result = await scheduledMeetings(['Alice', 'Unknown'])()
-        expect(E.isLeft(result)).toBe(true)
-      })
+    it('catchTag でタグを指定して回復できる', async () => {
+      const recovered = Ch08.calendarEntriesApi('Carol').pipe(
+        Effect.catchTag('CalendarNotFoundError', () => Effect.succeed([]))
+      )
+      await expect(run(recovered)).resolves.toEqual([])
     })
   })
 
-  describe('8.7 orElse によるエラーハンドリング', () => {
-    describe('orElseTE', () => {
-      it('成功時はそのまま返す', async () => {
-        const task = rightTask<string, number>(42)
-        const result = await orElseTE(task, () => rightTask(0))()
-        expect(E.isRight(result)).toBe(true)
-        if (E.isRight(result)) {
-          expect(result.right).toBe(42)
-        }
-      })
-
-      it('失敗時は代替を使用する', async () => {
-        const task = leftTask<string, number>('error')
-        const result = await orElseTE(task, () => rightTask(0))()
-        expect(E.isRight(result)).toBe(true)
-        if (E.isRight(result)) {
-          expect(result.right).toBe(0)
-        }
-      })
+  describe('8.7 エラーからの回復', () => {
+    it('orElseEffect は失敗時のみ代替を使う', () => {
+      const alternative = () => Effect.succeed(0)
+      expect(
+        Effect.runSync(Ch08.orElseEffect(Effect.succeed(1), alternative))
+      ).toBe(1)
+      expect(
+        Effect.runSync(Ch08.orElseEffect(Effect.fail('e'), alternative))
+      ).toBe(0)
     })
 
-    describe('retry', () => {
-      it('成功時は1回で終了', async () => {
-        let callCount = 0
-        const action = rightTask<string, number>(42)
-        const actionWithCounter = () => {
-          callCount++
-          return action()
-        }
-        const wrappedAction = () => actionWithCounter()
-        const result = await retry(wrappedAction, 3)()
-        expect(E.isRight(result)).toBe(true)
-      })
+    it('retry は成功するまで再試行する', async () => {
+      const { action, attempts } = failingTimes(2)
+      await expect(run(Ch08.retry(action, 3))).resolves.toBe(3)
+      expect(attempts()).toBe(3)
     })
 
-    describe('retryWithDefault', () => {
-      it('全て失敗したらデフォルト値を返す', async () => {
-        const action = leftTask<string, number>('error')
-        const result = await retryWithDefault(action, 3, 0)()
-        expect(result).toBe(0)
-      })
+    it('retry は上限を超えると最後のエラーを返す', async () => {
+      const { action, attempts } = failingTimes(10)
+      await expect(run(Effect.flip(Ch08.retry(action, 2)))).resolves.toBe(
+        'failure 3'
+      )
+      expect(attempts()).toBe(3)
+    })
 
-      it('成功時はその値を返す', async () => {
-        const action = rightTask<string, number>(42)
-        const result = await retryWithDefault(action, 3, 0)()
-        expect(result).toBe(42)
-      })
+    it('retryWithDefault はデフォルト値を返す', async () => {
+      const { action } = failingTimes(10)
+      await expect(run(Ch08.retryWithDefault(action, 2, -1))).resolves.toBe(-1)
     })
   })
 
-  describe('8.8 IO のユーティリティ', () => {
-    describe('consoleLog', () => {
-      it('コンソールに出力する IO を作成する', () => {
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-        const io = consoleLog('Hello')
-        io()
-        expect(logSpy).toHaveBeenCalledWith('Hello')
-        logSpy.mockRestore()
-      })
+  describe('8.8 ユーティリティ', () => {
+    it('consoleLog は実行するまで出力しない', () => {
+      const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+      const effect = Ch08.consoleLog('Hello')
+      expect(spy).not.toHaveBeenCalled()
+      Effect.runSync(effect)
+      expect(spy).toHaveBeenCalledWith('Hello')
+      spy.mockRestore()
     })
 
-    describe('chainAll', () => {
-      it('複数の IO を順番に実行し、最後の結果を返す', () => {
-        const io1 = IO.of(1)
-        const io2 = IO.of(2)
-        const io3 = IO.of(3)
-        const result = chainAll(io1, io2, io3)
-        expect(result()).toBe(3)
-      })
-
-      it('1つの IO の場合はその結果を返す', () => {
-        const io = IO.of(42)
-        const result = chainAll(io)
-        expect(result()).toBe(42)
-      })
-
-      it('空の場合はエラーをスローする', () => {
-        expect(() => chainAll()).toThrow('At least one IO required')
-      })
+    it('chainAll は最後の結果を返す', () => {
+      const effect = Ch08.chainAll(
+        Effect.succeed(1),
+        Effect.succeed(2),
+        Effect.succeed(3)
+      )
+      expect(Effect.runSync(effect)).toBe(3)
     })
 
-    describe('printAndReturn', () => {
-      it('メッセージを出力して同じ値を返す', () => {
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-        const io = printAndReturn('Hello')
-        const result = io()
-        expect(logSpy).toHaveBeenCalledWith('Hello')
-        expect(result).toBe('Hello')
-        logSpy.mockRestore()
-      })
+    it('printAndReturn は出力して同じ値を返す', () => {
+      const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+      expect(Effect.runSync(Ch08.printAndReturn('Hi'))).toBe('Hi')
+      expect(spy).toHaveBeenCalledWith('Hi')
+      spy.mockRestore()
     })
   })
 
-  describe('8.9 IOEither', () => {
-    describe('rightIOE', () => {
-      it('成功値を IOEither にラップする', () => {
-        const ioe = rightIOE<string, number>(42)
-        const result = ioe()
-        expect(E.isRight(result)).toBe(true)
-        if (E.isRight(result)) {
-          expect(result.right).toBe(42)
-        }
+  describe('8.9 メモ化', () => {
+    it('最初の結果を再利用する', () => {
+      let count = 0
+      const program = Effect.gen(function* () {
+        const cached = yield* Ch08.memoize(Effect.sync(() => ++count))
+        return [yield* cached, yield* cached]
       })
-    })
-
-    describe('leftIOE', () => {
-      it('エラー値を IOEither にラップする', () => {
-        const ioe = leftIOE<string, number>('error')
-        const result = ioe()
-        expect(E.isLeft(result)).toBe(true)
-        if (E.isLeft(result)) {
-          expect(result.left).toBe('error')
-        }
-      })
-    })
-
-    describe('tryCatchIO', () => {
-      it('成功時は right を返す', () => {
-        const ioe = tryCatchIO(
-          () => JSON.parse('{"a": 1}'),
-          (e) => String(e)
-        )
-        const result = ioe()
-        expect(E.isRight(result)).toBe(true)
-        if (E.isRight(result)) {
-          expect(result.right).toEqual({ a: 1 })
-        }
-      })
-
-      it('失敗時は left を返す', () => {
-        const ioe = tryCatchIO(
-          () => JSON.parse('invalid'),
-          (e) => (e instanceof Error ? e.message : String(e))
-        )
-        const result = ioe()
-        expect(E.isLeft(result)).toBe(true)
-      })
-    })
-  })
-
-  describe('8.10 メモ化とキャッシュ', () => {
-    describe('memoizeIO', () => {
-      it('最初の実行結果をキャッシュする', () => {
-        let counter = 0
-        const io = memoizeIO(() => {
-          counter++
-          return counter
-        })
-        expect(io()).toBe(1)
-        expect(io()).toBe(1)
-        expect(io()).toBe(1)
-        expect(counter).toBe(1) // 1回だけ実行された
-      })
-
-      it('異なる memoizeIO インスタンスは独立している', () => {
-        let counter = 0
-        const originalIO: IO.IO<number> = () => {
-          counter++
-          return counter
-        }
-        const memoized1 = memoizeIO(originalIO)
-        const memoized2 = memoizeIO(originalIO)
-        expect(memoized1()).toBe(1)
-        expect(memoized2()).toBe(2)
-        expect(memoized1()).toBe(1)
-        expect(memoized2()).toBe(2)
-      })
+      expect(Effect.runSync(program)).toEqual([1, 1])
+      expect(count).toBe(1)
     })
   })
 })

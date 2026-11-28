@@ -2,12 +2,10 @@
  * 第5章: flatMap とネストしたリスト操作
  *
  * chain（flatMap）を使って、ネストしたデータ構造を平坦化しながら変換する方法を学びます。
- * fp-ts では flatMap は chain と呼ばれます。
+ * Effect では配列も Option も flatMap という名前で統一されています。
  */
 
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
-import * as O from 'fp-ts/Option'
+import { Array as Arr, Option, pipe } from 'effect'
 
 // =============================================================================
 // 5.1 基本的な flatten と flatMap
@@ -21,7 +19,7 @@ import * as O from 'fp-ts/Option'
  * flatten([["a", "b"], [], ["c"]]) // => ["a", "b", "c"]
  */
 export const flatten = <T>(nested: readonly (readonly T[])[]): readonly T[] =>
-  pipe(nested, RA.flatten)
+  pipe(nested, Arr.flatten)
 
 /**
  * map してから flatten する。
@@ -35,10 +33,10 @@ export const flatMap = <T, U>(
   func: (item: T) => readonly U[],
   lst: readonly T[]
 ): readonly U[] =>
-  pipe(lst, RA.chain(func))
+  pipe(lst, Arr.flatMap(func))
 
 /**
- * fp-ts の chain を使った flatMap。
+ * Effect の flatMap を使った flatMap。
  *
  * @example
  * chainExample([1, 2, 3], x => [x, x + 10]) // => [1, 11, 2, 12, 3, 13]
@@ -47,7 +45,7 @@ export const chainExample = <T, U>(
   lst: readonly T[],
   func: (item: T) => readonly U[]
 ): readonly U[] =>
-  pipe(lst, RA.chain(func))
+  pipe(lst, Arr.flatMap(func))
 
 // =============================================================================
 // 5.2 Book と Movie の例（推薦システム）
@@ -103,7 +101,7 @@ export const bookAdaptations = (author: string): readonly Movie[] => {
 export const getAllAuthors = (books: readonly Book[]): readonly string[] =>
   pipe(
     books,
-    RA.chain((book) => book.authors)
+    Arr.flatMap((book) => book.authors)
   )
 
 /**
@@ -113,7 +111,7 @@ export const getAllAuthors = (books: readonly Book[]): readonly string[] =>
  * getAllMovies(["Chiusano", "Tolkien"]) // => [{ title: "An Unexpected Journey" }, { title: "The Desolation of Smaug" }]
  */
 export const getAllMovies = (authors: readonly string[]): readonly Movie[] =>
-  pipe(authors, RA.chain(bookAdaptations))
+  pipe(authors, Arr.flatMap(bookAdaptations))
 
 /**
  * 本のリストから推薦メッセージを生成する。
@@ -130,13 +128,13 @@ export const getAllMovies = (authors: readonly string[]): readonly Movie[] =>
 export const recommendationFeed = (books: readonly Book[]): readonly string[] =>
   pipe(
     books,
-    RA.chain((book) =>
+    Arr.flatMap((book) =>
       pipe(
         book.authors,
-        RA.chain((author) =>
+        Arr.flatMap((author) =>
           pipe(
             bookAdaptations(author),
-            RA.map(
+            Arr.map(
               (movie) =>
                 `You may like ${movie.title}, because you liked ${author}'s ${book.title}`
             )
@@ -183,10 +181,10 @@ export const getRecommendedAuthors = (
 ): readonly string[] =>
   pipe(
     friends,
-    RA.chain((friend) =>
+    Arr.flatMap((friend) =>
       pipe(
         recommendedBooks(friend),
-        RA.chain((book) => book.authors)
+        Arr.flatMap((book) => book.authors)
       )
     )
   )
@@ -231,10 +229,10 @@ export const generatePoints = (
 ): readonly Point[] =>
   pipe(
     xs,
-    RA.chain((x) =>
+    Arr.flatMap((x) =>
       pipe(
         ys,
-        RA.map((y) => createPoint(x, y))
+        Arr.map((y) => createPoint(x, y))
       )
     )
   )
@@ -253,13 +251,13 @@ export const generatePoints3d = (
 ): readonly Point3d[] =>
   pipe(
     xs,
-    RA.chain((x) =>
+    Arr.flatMap((x) =>
       pipe(
         ys,
-        RA.chain((y) =>
+        Arr.flatMap((y) =>
           pipe(
             zs,
-            RA.map((z) => createPoint3d(x, y, z))
+            Arr.map((z) => createPoint3d(x, y, z))
           )
         )
       )
@@ -279,7 +277,7 @@ export const generatePoints3d = (
 export const duplicateEach = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.chain((n) => [n, n])
+    Arr.flatMap((n) => [n, n])
   )
 
 /**
@@ -293,7 +291,7 @@ export const withIncremented = (
 ): readonly number[] =>
   pipe(
     numbers,
-    RA.chain((n) => [n, n + 10])
+    Arr.flatMap((n) => [n, n + 10])
   )
 
 /**
@@ -308,7 +306,7 @@ export const filterEvenViaChain = (
 ): readonly number[] =>
   pipe(
     numbers,
-    RA.chain((n) => (n % 2 === 0 ? [n] : []))
+    Arr.flatMap((n) => (n % 2 === 0 ? [n] : []))
   )
 
 /**
@@ -323,7 +321,7 @@ export const filterViaChain = <T>(
 ): readonly T[] =>
   pipe(
     lst,
-    RA.chain((item) => (predicate(item) ? [item] : []))
+    Arr.flatMap((item) => (predicate(item) ? [item] : []))
   )
 
 // =============================================================================
@@ -334,46 +332,44 @@ export const filterViaChain = <T>(
  * Option のリストから Some の値だけを取り出す。
  *
  * @example
- * compactOptions([O.some(1), O.none, O.some(2), O.none, O.some(3)])
+ * compactOptions([Option.some(1), Option.none(), Option.some(2), Option.none(), Option.some(3)])
  * // => [1, 2, 3]
  */
 export const compactOptions = <T>(
-  options: readonly O.Option<T>[]
+  options: readonly Option.Option<T>[]
 ): readonly T[] =>
-  pipe(options, RA.compact)
+  Arr.getSomes(options)
 
 /**
  * リストの各要素に Option を返す関数を適用し、Some の値だけを取り出す。
  *
  * @example
- * filterMapExample(s => s.length > 2 ? O.some(s.toUpperCase()) : O.none, ["a", "abc", "de", "xyz"])
+ * filterMapExample(s => s.length > 2 ? Option.some(s.toUpperCase()) : Option.none(), ["a", "abc", "de", "xyz"])
  * // => ["ABC", "XYZ"]
  */
 export const filterMapExample = <T, U>(
-  func: (item: T) => O.Option<U>,
+  func: (item: T) => Option.Option<U>,
   lst: readonly T[]
 ): readonly U[] =>
-  pipe(lst, RA.filterMap(func))
+  pipe(lst, Arr.map((item) => func(item)), Arr.getSomes)
 
 // =============================================================================
-// 5.7 sequenceT / sequenceArray
+// 5.7 Option.all
 // =============================================================================
 
-import { sequenceT } from 'fp-ts/Apply'
-import * as A from 'fp-ts/Array'
 
 /**
  * 複数の Option を組み合わせる。
  * 全てが Some の場合のみ Some を返す。
  *
  * @example
- * combineOptions(O.some(1), O.some(2), O.some(3)) // => some([1, 2, 3])
- * combineOptions(O.some(1), O.none, O.some(3)) // => none
+ * combineOptions(Option.some(1), Option.some(2), Option.some(3)) // => some([1, 2, 3])
+ * combineOptions(Option.some(1), Option.none(), Option.some(3)) // => none
  */
 export const combineOptions = <T>(
-  ...options: readonly O.Option<T>[]
-): O.Option<readonly T[]> =>
-  pipe(A.sequence(O.Applicative)([...options]))
+  ...options: readonly Option.Option<T>[]
+): Option.Option<readonly T[]> =>
+  Option.all(options)
 
 /**
  * 複数のリストのデカルト積（全ての組み合わせ）を生成する。
@@ -387,10 +383,10 @@ export const cartesianProduct = <T>(
 ): readonly (readonly [T, T])[] =>
   pipe(
     xs,
-    RA.chain((x) =>
+    Arr.flatMap((x) =>
       pipe(
         ys,
-        RA.map((y) => [x, y] as const)
+        Arr.map((y) => [x, y] as const)
       )
     )
   )
@@ -404,15 +400,15 @@ export const cartesianProduct = <T>(
  * 全てが Some なら Some[T[]] を返し、一つでも None なら None を返す。
  *
  * @example
- * const safeDivide = (n: number) => n === 0 ? O.none : O.some(10 / n)
+ * const safeDivide = (n: number) => n === 0 ? Option.none() : Option.some(10 / n)
  * traverseOption(safeDivide, [1, 2, 5]) // => some([10, 5, 2])
  * traverseOption(safeDivide, [1, 0, 5]) // => none
  */
 export const traverseOption = <T, U>(
-  func: (item: T) => O.Option<U>,
+  func: (item: T) => Option.Option<U>,
   lst: readonly T[]
-): O.Option<readonly U[]> =>
-  pipe(lst, RA.traverse(O.Applicative)(func))
+): Option.Option<readonly U[]> =>
+  Option.all(lst.map((item) => func(item)))
 
 // =============================================================================
 // 5.9 円内の点の判定
@@ -448,10 +444,10 @@ export const allCombinations = (
 ): readonly string[] =>
   pipe(
     radiuses,
-    RA.chain((r) =>
+    Arr.flatMap((r) =>
       pipe(
         points,
-        RA.map(
+        Arr.map(
           (point) =>
             `Point(${point.x},${point.y}) is within a radius of ${r}: ${isInside(point, r)}`
         )
@@ -474,11 +470,11 @@ export const insidePoints = (
 ): readonly string[] =>
   pipe(
     radiuses,
-    RA.chain((r) =>
+    Arr.flatMap((r) =>
       pipe(
         points,
-        RA.filter((point) => isInside(point, r)),
-        RA.map((point) => `Point(${point.x},${point.y}) is within a radius of ${r}`)
+        Arr.filter((point) => isInside(point, r)),
+        Arr.map((point) => `Point(${point.x},${point.y}) is within a radius of ${r}`)
       )
     )
   )

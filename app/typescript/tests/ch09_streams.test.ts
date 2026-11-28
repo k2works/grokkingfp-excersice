@@ -3,519 +3,266 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import * as O from 'fp-ts/Option'
-import {
-  fromArray,
-  singleton,
-  empty,
-  range,
-  rangeInclusive,
-  repeatValue,
-  repeatFn,
-  cycleArray,
-  iterate,
-  naturals,
-  take,
-  drop,
-  takeWhile,
-  dropWhile,
-  mapStream,
-  filterStream,
-  flatMapStream,
-  append,
-  zipStream,
-  zipWith,
-  zipWithIndex,
-  sliding,
-  chunk,
-  foldStream,
-  toArray,
-  head,
-  last,
-  find,
-  trending,
-  downtrending,
-  isStable,
-  detectTrends,
-  dieStream,
-  dieUntil,
-  dieUntilSum,
-  isEmpty,
-  count,
-  forAll,
-  exists,
-  dedup,
-  interleave,
-  scan,
-  fibonacci,
-  primes,
-} from '../src/ch09_streams.js'
+import { Effect, Option, Stream } from 'effect'
+import * as S from '../src/ch09_streams.js'
+import { run, runWithTestClock } from './support.js'
+
+const collect = <A>(stream: Stream.Stream<A>): readonly A[] =>
+  Effect.runSync(Stream.runCollect(stream))
+
+const first = <A>(stream: Stream.Stream<A>, n: number): readonly A[] =>
+  collect(S.take(stream, n))
+
+const numbers = (...values: number[]) => S.fromArray(values)
 
 describe('第9章: ストリーム処理', () => {
-  describe('9.1 LazyList の基本', () => {
-    describe('fromArray', () => {
-      it('配列から LazyList を作成する', () => {
-        const list = fromArray([1, 2, 3])
-        expect([...list]).toEqual([1, 2, 3])
-      })
-
-      it('空の配列から空の LazyList を作成する', () => {
-        const list = fromArray([])
-        expect([...list]).toEqual([])
-      })
+  describe('9.1 Stream の作成', () => {
+    it('fromArray / singleton / empty', () => {
+      expect(collect(numbers(1, 2, 3))).toEqual([1, 2, 3])
+      expect(collect(S.singleton(42))).toEqual([42])
+      expect(collect(S.empty)).toEqual([])
     })
 
-    describe('singleton', () => {
-      it('単一の値から LazyList を作成する', () => {
-        const list = singleton(42)
-        expect([...list]).toEqual([42])
-      })
-    })
-
-    describe('empty', () => {
-      it('空の LazyList を作成する', () => {
-        const list = empty()
-        expect([...list]).toEqual([])
-      })
-    })
-
-    describe('range', () => {
-      it('範囲から LazyList を作成する（終端を含まない）', () => {
-        const list = range(1, 5)
-        expect([...list]).toEqual([1, 2, 3, 4])
-      })
-
-      it('同じ値の場合は空を返す', () => {
-        const list = range(5, 5)
-        expect([...list]).toEqual([])
-      })
-    })
-
-    describe('rangeInclusive', () => {
-      it('範囲から LazyList を作成する（終端を含む）', () => {
-        const list = rangeInclusive(1, 5)
-        expect([...list]).toEqual([1, 2, 3, 4, 5])
-      })
+    it('range は終端を含まず、rangeInclusive は含む', () => {
+      expect(collect(S.range(1, 5))).toEqual([1, 2, 3, 4])
+      expect(collect(S.range(1, 1))).toEqual([])
+      expect(collect(S.rangeInclusive(1, 5))).toEqual([1, 2, 3, 4, 5])
     })
   })
 
   describe('9.2 無限ストリーム', () => {
-    describe('repeatValue', () => {
-      it('値を無限に繰り返す', () => {
-        const ones = repeatValue(1)
-        expect(take(ones, 5)).toEqual([1, 1, 1, 1, 1])
-      })
+    it('repeatValue', () => {
+      expect(first(S.repeatValue(1), 5)).toEqual([1, 1, 1, 1, 1])
     })
 
-    describe('repeatFn', () => {
-      it('関数を無限に繰り返し呼び出す', () => {
-        let i = 0
-        const counting = repeatFn(() => i++)
-        expect(take(counting, 5)).toEqual([0, 1, 2, 3, 4])
-      })
+    it('repeatEffect は要素ごとに Effect を実行する', () => {
+      let i = 0
+      const counting = S.repeatEffect(Effect.sync(() => i++))
+      expect(first(counting, 3)).toEqual([0, 1, 2])
     })
 
-    describe('cycleArray', () => {
-      it('配列を無限に繰り返す', () => {
-        const cycle = cycleArray([1, 2, 3])
-        expect(take(cycle, 8)).toEqual([1, 2, 3, 1, 2, 3, 1, 2])
-      })
-
-      it('空の配列の場合は空を返す', () => {
-        const cycle = cycleArray([])
-        expect(take(cycle, 5)).toEqual([])
-      })
+    it('cycleArray', () => {
+      expect(first(S.cycleArray([1, 2, 3]), 8)).toEqual([1, 2, 3, 1, 2, 3, 1, 2])
+      expect(collect(S.cycleArray([]))).toEqual([])
     })
 
-    describe('iterate', () => {
-      it('初期値と生成関数から無限ストリームを作成する', () => {
-        const powers = iterate(1, (n) => n * 2)
-        expect(take(powers, 5)).toEqual([1, 2, 4, 8, 16])
-      })
+    it('iterate と naturals', () => {
+      expect(first(S.iterate(1, (n) => n * 2), 5)).toEqual([1, 2, 4, 8, 16])
+      expect(first(S.naturals, 5)).toEqual([0, 1, 2, 3, 4])
     })
 
-    describe('naturals', () => {
-      it('自然数の無限ストリームを返す', () => {
-        const nats = naturals()
-        expect(take(nats, 5)).toEqual([0, 1, 2, 3, 4])
-      })
+    it('Stream は何度でも実行できる値である', () => {
+      expect(first(S.naturals, 3)).toEqual(first(S.naturals, 3))
     })
   })
 
-  describe('9.3 ストリーム操作（変換）', () => {
-    describe('take', () => {
-      it('最初の n 要素を取得する', () => {
-        const list = fromArray([1, 2, 3, 4, 5])
-        expect(take(list, 3)).toEqual([1, 2, 3])
-      })
+  describe('9.3 変換', () => {
+    const list = numbers(1, 2, 3, 4, 5)
 
-      it('n が要素数より大きい場合は全て返す', () => {
-        const list = fromArray([1, 2, 3])
-        expect(take(list, 10)).toEqual([1, 2, 3])
-      })
-
-      it('n が 0 の場合は空を返す', () => {
-        const list = fromArray([1, 2, 3])
-        expect(take(list, 0)).toEqual([])
-      })
+    it('take / drop', () => {
+      expect(first(list, 3)).toEqual([1, 2, 3])
+      expect(collect(S.drop(list, 2))).toEqual([3, 4, 5])
     })
 
-    describe('drop', () => {
-      it('最初の n 要素をスキップする', () => {
-        const list = fromArray([1, 2, 3, 4, 5])
-        expect(take(drop(list, 2), 10)).toEqual([3, 4, 5])
-      })
-
-      it('n が 0 の場合は全て返す', () => {
-        const list = fromArray([1, 2, 3])
-        expect(take(drop(list, 0), 10)).toEqual([1, 2, 3])
-      })
+    it('takeWhile / dropWhile', () => {
+      expect(collect(S.takeWhile(list, (x) => x < 4))).toEqual([1, 2, 3])
+      expect(collect(S.dropWhile(list, (x) => x < 3))).toEqual([3, 4, 5])
     })
 
-    describe('takeWhile', () => {
-      it('条件を満たす間、要素を取得する', () => {
-        const list = fromArray([1, 2, 3, 4, 5])
-        expect([...takeWhile(list, (x) => x < 4)]).toEqual([1, 2, 3])
-      })
-
-      it('最初から条件を満たさない場合は空を返す', () => {
-        const list = fromArray([5, 4, 3, 2, 1])
-        expect([...takeWhile(list, (x) => x < 4)]).toEqual([])
-      })
+    it('map / filter / flatMap', () => {
+      expect(collect(S.mapStream(list, (x) => x * 2))).toEqual([2, 4, 6, 8, 10])
+      expect(collect(S.filterStream(list, (x) => x % 2 === 0))).toEqual([2, 4])
+      expect(
+        collect(S.flatMapStream(numbers(1, 2), (x) => numbers(x, x * 10)))
+      ).toEqual([1, 10, 2, 20])
     })
 
-    describe('dropWhile', () => {
-      it('条件を満たす間、要素をスキップする', () => {
-        const list = fromArray([1, 2, 3, 4, 5])
-        expect([...dropWhile(list, (x) => x < 3)]).toEqual([3, 4, 5])
-      })
-    })
-
-    describe('mapStream', () => {
-      it('各要素を変換する', () => {
-        const list = fromArray([1, 2, 3])
-        expect([...mapStream(list, (x) => x * 2)]).toEqual([2, 4, 6])
-      })
-    })
-
-    describe('filterStream', () => {
-      it('条件を満たす要素のみを取得する', () => {
-        const list = fromArray([1, 2, 3, 4, 5])
-        expect([...filterStream(list, (x) => x % 2 === 0)]).toEqual([2, 4])
-      })
-    })
-
-    describe('flatMapStream', () => {
-      it('各要素を展開して結合する', () => {
-        const list = fromArray([1, 2, 3])
-        const result = [...flatMapStream(list, (x) => fromArray([x, x * 10]))]
-        expect(result).toEqual([1, 10, 2, 20, 3, 30])
-      })
+    it('無限ストリームを変換してから切り出せる', () => {
+      const evenSquares = S.filterStream(
+        S.mapStream(S.naturals, (n) => n * n),
+        (n) => n % 2 === 0
+      )
+      expect(first(evenSquares, 3)).toEqual([0, 4, 16])
     })
   })
 
-  describe('9.4 ストリームの結合', () => {
-    describe('append', () => {
-      it('2つのストリームを結合する', () => {
-        const list1 = fromArray([1, 2])
-        const list2 = fromArray([3, 4])
-        expect([...append(list1, list2)]).toEqual([1, 2, 3, 4])
-      })
+  describe('9.4 結合', () => {
+    it('append', () => {
+      expect(collect(S.append(numbers(1, 2), numbers(3, 4)))).toEqual([
+        1, 2, 3, 4,
+      ])
     })
 
-    describe('zipStream', () => {
-      it('2つのストリームをペアにして結合する', () => {
-        const list1 = fromArray([1, 2, 3])
-        const list2 = fromArray(['a', 'b', 'c'])
-        expect([...zipStream(list1, list2)]).toEqual([
-          [1, 'a'],
-          [2, 'b'],
-          [3, 'c'],
-        ])
-      })
-
-      it('長さが異なる場合は短い方に合わせる', () => {
-        const list1 = fromArray([1, 2, 3])
-        const list2 = fromArray(['a', 'b'])
-        expect([...zipStream(list1, list2)]).toEqual([
-          [1, 'a'],
-          [2, 'b'],
-        ])
-      })
+    it('zipStream は短い方で終了する', () => {
+      expect(
+        collect(S.zipStream(S.naturals, S.fromArray(['a', 'b'])))
+      ).toEqual([
+        [0, 'a'],
+        [1, 'b'],
+      ])
     })
 
-    describe('zipWith', () => {
-      it('2つのストリームを関数で結合する', () => {
-        const list1 = fromArray([1, 2, 3])
-        const list2 = fromArray([10, 20, 30])
-        expect([...zipWith(list1, list2, (a, b) => a + b)]).toEqual([11, 22, 33])
-      })
+    it('zipWith', () => {
+      expect(
+        collect(S.zipWith(numbers(1, 2), numbers(10, 20), (a, b) => a + b))
+      ).toEqual([11, 22])
     })
 
-    describe('zipWithIndex', () => {
-      it('インデックス付きでストリームを走査する', () => {
-        const list = fromArray(['a', 'b', 'c'])
-        expect([...zipWithIndex(list)]).toEqual([
-          ['a', 0],
-          ['b', 1],
-          ['c', 2],
-        ])
-      })
+    it('zipWithIndex', () => {
+      expect(collect(S.zipWithIndex(S.fromArray(['a', 'b'])))).toEqual([
+        ['a', 0],
+        ['b', 1],
+      ])
     })
   })
 
-  describe('9.5 スライディングウィンドウ', () => {
-    describe('sliding', () => {
-      it('スライディングウィンドウでストリームを処理する', () => {
-        const list = fromArray([1, 2, 3, 4, 5])
-        expect([...sliding(list, 3)]).toEqual([
-          [1, 2, 3],
-          [2, 3, 4],
-          [3, 4, 5],
-        ])
-      })
-
-      it('要素数がウィンドウサイズより小さい場合は空を返す', () => {
-        const list = fromArray([1, 2])
-        expect([...sliding(list, 3)]).toEqual([])
-      })
+  describe('9.5 ウィンドウ', () => {
+    it('sliding', () => {
+      expect(collect(S.sliding(numbers(1, 2, 3, 4, 5), 3))).toEqual([
+        [1, 2, 3],
+        [2, 3, 4],
+        [3, 4, 5],
+      ])
     })
 
-    describe('chunk', () => {
-      it('指定サイズのチャンクに分割する', () => {
-        const list = fromArray([1, 2, 3, 4, 5, 6, 7])
-        expect([...chunk(list, 3)]).toEqual([[1, 2, 3], [4, 5, 6], [7]])
-      })
+    it('sliding は要素が足りなければ何も流さない', () => {
+      expect(collect(S.sliding(numbers(1, 2), 3))).toEqual([])
+    })
 
-      it('要素数がサイズの倍数の場合', () => {
-        const list = fromArray([1, 2, 3, 4, 5, 6])
-        expect([...chunk(list, 3)]).toEqual([
-          [1, 2, 3],
-          [4, 5, 6],
-        ])
-      })
+    it('chunk', () => {
+      expect(collect(S.chunk(numbers(1, 2, 3, 4, 5, 6, 7), 3))).toEqual([
+        [1, 2, 3],
+        [4, 5, 6],
+        [7],
+      ])
     })
   })
 
-  describe('9.6 畳み込み', () => {
-    describe('foldStream', () => {
-      it('ストリームを畳み込む', () => {
-        const list = fromArray([1, 2, 3, 4, 5])
-        expect(foldStream(list, 0, (acc, x) => acc + x)).toBe(15)
-      })
+  describe('9.6 ストリームの実行', () => {
+    const list = numbers(1, 2, 3, 4, 5)
 
-      it('空のストリームの場合は初期値を返す', () => {
-        const list = empty<number>()
-        expect(foldStream(list, 100, (acc, x) => acc + x)).toBe(100)
-      })
+    it('foldStream / toArray', () => {
+      expect(Effect.runSync(S.foldStream(list, 0, (a, x) => a + x))).toBe(15)
+      expect(Effect.runSync(S.toArray(list))).toEqual([1, 2, 3, 4, 5])
     })
 
-    describe('toArray', () => {
-      it('ストリームを配列に変換する', () => {
-        const list = fromArray([1, 2, 3])
-        expect(toArray(list)).toEqual([1, 2, 3])
-      })
-    })
-
-    describe('head', () => {
-      it('最初の要素を取得する', () => {
-        const list = fromArray([1, 2, 3])
-        const result = head(list)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
-          expect(result.value).toBe(1)
-        }
-      })
-
-      it('空のストリームの場合は none を返す', () => {
-        const list = empty<number>()
-        expect(O.isNone(head(list))).toBe(true)
-      })
-    })
-
-    describe('last', () => {
-      it('最後の要素を取得する', () => {
-        const list = fromArray([1, 2, 3])
-        const result = last(list)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
-          expect(result.value).toBe(3)
-        }
-      })
-    })
-
-    describe('find', () => {
-      it('条件を満たす最初の要素を取得する', () => {
-        const list = fromArray([1, 2, 3, 4, 5])
-        const result = find(list, (x) => x > 3)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
-          expect(result.value).toBe(4)
-        }
-      })
-
-      it('見つからない場合は none を返す', () => {
-        const list = fromArray([1, 2, 3])
-        expect(O.isNone(find(list, (x) => x > 10))).toBe(true)
-      })
+    it('head / last / find', () => {
+      expect(Effect.runSync(S.head(list))).toEqual(Option.some(1))
+      expect(Effect.runSync(S.head(S.empty))).toEqual(Option.none())
+      expect(Effect.runSync(S.last(list))).toEqual(Option.some(5))
+      expect(Effect.runSync(S.find(S.naturals, (x) => x > 3))).toEqual(
+        Option.some(4)
+      )
     })
   })
 
   describe('9.7 トレンド検出', () => {
-    describe('trending', () => {
-      it('上昇トレンドを検出する', () => {
-        expect(trending([0.81, 0.82, 0.83])).toBe(true)
-        expect(trending([0.81, 0.84, 0.83])).toBe(false)
-      })
-
-      it('要素が1つ以下の場合は false を返す', () => {
-        expect(trending([0.81])).toBe(false)
-        expect(trending([])).toBe(false)
-      })
+    it('trending / downtrending / isStable', () => {
+      expect(S.trending([0.81, 0.82, 0.83])).toBe(true)
+      expect(S.trending([0.81, 0.84, 0.83])).toBe(false)
+      expect(S.trending([0.81])).toBe(false)
+      expect(S.downtrending([0.83, 0.82, 0.81])).toBe(true)
+      expect(S.downtrending([0.81, 0.84, 0.83])).toBe(false)
+      expect(S.isStable([5, 5, 5])).toBe(true)
+      expect(S.isStable([5, 5, 6])).toBe(false)
+      expect(S.isStable([5])).toBe(false)
     })
 
-    describe('downtrending', () => {
-      it('下降トレンドを検出する', () => {
-        expect(downtrending([0.83, 0.82, 0.81])).toBe(true)
-        expect(downtrending([0.83, 0.80, 0.81])).toBe(false)
-      })
-    })
-
-    describe('isStable', () => {
-      it('安定している（全て同じ値）かどうかを判定する', () => {
-        expect(isStable([5, 5, 5])).toBe(true)
-        expect(isStable([5, 5, 6])).toBe(false)
-      })
-
-      it('要素が2つ未満の場合は false を返す', () => {
-        expect(isStable([5])).toBe(false)
-        expect(isStable([])).toBe(false)
-      })
-    })
-
-    describe('detectTrends', () => {
-      it('スライディングウィンドウでトレンドを検出する', () => {
-        const rates = fromArray([0.8, 0.81, 0.82, 0.83, 0.82])
-        const trends = [...detectTrends(rates, 3)]
-        expect(trends).toHaveLength(3)
-        expect(trends[0].trending).toBe(true) // [0.8, 0.81, 0.82]
-        expect(trends[1].trending).toBe(true) // [0.81, 0.82, 0.83]
-        expect(trends[2].trending).toBe(false) // [0.82, 0.83, 0.82]
-      })
+    it('detectTrends', () => {
+      const result = collect(S.detectTrends(numbers(1, 2, 3, 2), 3))
+      expect(result.map((r) => r.trending)).toEqual([true, false])
     })
   })
 
   describe('9.8 サイコロストリーム', () => {
-    describe('dieStream', () => {
-      it('1-6 の値を生成する', () => {
-        const dice = dieStream()
-        const results = take(dice, 100)
-        results.forEach((r) => {
-          expect(r).toBeGreaterThanOrEqual(1)
-          expect(r).toBeLessThanOrEqual(6)
-        })
-      })
+    it('dieStream は 1-6 を流し続ける', () => {
+      const rolls = first(S.dieStream, 100)
+      expect(rolls).toHaveLength(100)
+      expect(rolls.every((r) => r >= 1 && r <= 6)).toBe(true)
     })
 
-    describe('dieUntil', () => {
-      it('指定した値が出るまでサイコロを振り続ける', () => {
-        const until6 = dieUntil(6)
-        const results = [...until6]
-        expect(results[results.length - 1]).toBe(6)
-        results.forEach((r) => {
-          expect(r).toBeGreaterThanOrEqual(1)
-          expect(r).toBeLessThanOrEqual(6)
-        })
-      })
+    it('dieUntil は目標の出目を含んで終了する', () => {
+      const rolls = collect(S.dieUntil(6))
+      expect(rolls.at(-1)).toBe(6)
+      expect(rolls.slice(0, -1)).not.toContain(6)
     })
 
-    describe('dieUntilSum', () => {
-      it('合計が指定値以上になるまでサイコロを振る', () => {
-        const rolls = dieUntilSum(20)
-        const results = [...rolls]
-        const sum = results.reduce((a, b) => a + b, 0)
-        expect(sum).toBeGreaterThanOrEqual(20)
-        results.forEach((r) => {
-          expect(r).toBeGreaterThanOrEqual(1)
-          expect(r).toBeLessThanOrEqual(6)
-        })
-      })
+    it('dieUntilSum は合計が目標以上になった時点で終了する', () => {
+      const rolls = collect(S.dieUntilSum(20))
+      const total = rolls.reduce((a, b) => a + b, 0)
+      expect(total).toBeGreaterThanOrEqual(20)
+      expect(total - (rolls.at(-1) ?? 0)).toBeLessThan(20)
+      expect(collect(S.dieUntilSum(0))).toEqual([])
     })
   })
 
-  describe('9.10 ストリームユーティリティ', () => {
-    describe('isEmpty', () => {
-      it('空のストリームを判定する', () => {
-        expect(isEmpty(empty())).toBe(true)
-        expect(isEmpty(fromArray([1]))).toBe(false)
-      })
+  describe('9.9 時間を扱うストリーム', () => {
+    it('interval は一定間隔で値を流す', async () => {
+      const effect = Stream.runCollect(S.take(S.interval(1000), 3))
+      await expect(runWithTestClock(effect, 3000)).resolves.toEqual([0, 1, 2])
     })
 
-    describe('count', () => {
-      it('ストリームの要素数を数える', () => {
-        expect(count(fromArray([1, 2, 3]))).toBe(3)
-        expect(count(empty())).toBe(0)
-      })
+    it('zipLeft で流れる速度を制御する', async () => {
+      const effect = Stream.runCollect(
+        S.zipLeft(S.fromArray(['a', 'b', 'c']), S.interval(100))
+      )
+      await expect(runWithTestClock(effect, 400)).resolves.toEqual([
+        'a',
+        'b',
+        'c',
+      ])
     })
 
-    describe('forAll', () => {
-      it('全ての要素が条件を満たすかどうかを判定する', () => {
-        expect(forAll(fromArray([2, 4, 6]), (x) => x % 2 === 0)).toBe(true)
-        expect(forAll(fromArray([2, 3, 6]), (x) => x % 2 === 0)).toBe(false)
-      })
+    it('実時間でも実行できる', async () => {
+      await expect(
+        run(Stream.runCollect(S.take(S.interval(1), 2)))
+      ).resolves.toEqual([0, 1])
+    })
+  })
 
-      it('空のストリームは true を返す', () => {
-        expect(forAll(empty<number>(), (x) => x > 0)).toBe(true)
-      })
+  describe('9.10 ユーティリティ', () => {
+    const isEven = (x: number) => x % 2 === 0
+
+    it('isEmpty / count', () => {
+      expect(Effect.runSync(S.isEmpty(S.empty))).toBe(true)
+      expect(Effect.runSync(S.isEmpty(numbers(1)))).toBe(false)
+      expect(Effect.runSync(S.count(numbers(1, 2, 3)))).toBe(3)
     })
 
-    describe('exists', () => {
-      it('いずれかの要素が条件を満たすかどうかを判定する', () => {
-        expect(exists(fromArray([1, 2, 3]), (x) => x % 2 === 0)).toBe(true)
-        expect(exists(fromArray([1, 3, 5]), (x) => x % 2 === 0)).toBe(false)
-      })
+    it('forAll / exists', () => {
+      expect(Effect.runSync(S.forAll(numbers(2, 4), isEven))).toBe(true)
+      expect(Effect.runSync(S.forAll(S.naturals, isEven))).toBe(false)
+      expect(Effect.runSync(S.exists(numbers(1, 3), isEven))).toBe(false)
+      expect(Effect.runSync(S.exists(S.naturals, isEven))).toBe(true)
     })
 
-    describe('dedup', () => {
-      it('連続した重複を除去する', () => {
-        expect([...dedup(fromArray([1, 1, 2, 2, 3, 1, 1]))]).toEqual([
-          1, 2, 3, 1,
-        ])
-      })
+    it('dedup は連続する重複を除去する', () => {
+      expect(collect(S.dedup(numbers(1, 1, 2, 2, 3, 1, 1)))).toEqual([
+        1, 2, 3, 1,
+      ])
     })
 
-    describe('interleave', () => {
-      it('2つのストリームを交互に結合する', () => {
-        const list1 = fromArray([1, 2, 3])
-        const list2 = fromArray([10, 20, 30])
-        expect([...interleave(list1, list2)]).toEqual([1, 10, 2, 20, 3, 30])
-      })
-
-      it('長さが異なる場合は残りを追加する', () => {
-        const list1 = fromArray([1, 2])
-        const list2 = fromArray([10, 20, 30, 40])
-        expect([...interleave(list1, list2)]).toEqual([1, 10, 2, 20, 30, 40])
-      })
+    it('interleave', () => {
+      expect(collect(S.interleave(numbers(1, 2, 3), numbers(10, 20)))).toEqual([
+        1, 10, 2, 20, 3,
+      ])
     })
 
-    describe('scan', () => {
-      it('累積値を計算する', () => {
-        expect([...scan(fromArray([1, 2, 3, 4]), 0, (a, b) => a + b)]).toEqual([
-          0, 1, 3, 6, 10,
-        ])
-      })
+    it('scan は途中経過を流す', () => {
+      expect(collect(S.scan(numbers(1, 2, 3, 4), 0, (a, b) => a + b))).toEqual([
+        0, 1, 3, 6, 10,
+      ])
     })
 
-    describe('fibonacci', () => {
-      it('フィボナッチ数列を生成する', () => {
-        expect(take(fibonacci(), 10)).toEqual([0, 1, 1, 2, 3, 5, 8, 13, 21, 34])
-      })
+    it('fibonacci / primes', () => {
+      expect(first(S.fibonacci, 10)).toEqual([0, 1, 1, 2, 3, 5, 8, 13, 21, 34])
+      expect(first(S.primes, 10)).toEqual([
+        2, 3, 5, 7, 11, 13, 17, 19, 23, 29,
+      ])
     })
 
-    describe('primes', () => {
-      it('素数を生成する', () => {
-        expect(take(primes(), 10)).toEqual([2, 3, 5, 7, 11, 13, 17, 19, 23, 29])
-      })
+    it('primes は 200 番目も正しい', () => {
+      expect(first(S.primes, 200).at(-1)).toBe(1223)
     })
   })
 })

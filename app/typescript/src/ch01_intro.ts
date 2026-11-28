@@ -1,11 +1,11 @@
 /**
  * 第1章: 関数型プログラミング入門
  *
- * 関数型プログラミングの基本概念を TypeScript と fp-ts で学びます。
+ * 関数型プログラミングの基本概念を TypeScript と Effect で学びます。
  * 命令型プログラミングとの違いを理解し、純粋関数の利点を実感することが目標です。
  */
 
-import { pipe } from 'fp-ts/function'
+import { pipe } from 'effect'
 
 // =============================================================================
 // 1.1 命令型 vs 関数型
@@ -210,7 +210,7 @@ export const DEFAULT_GREETING = 'Hello' as const
 export const getBoundedScore = (score: number): number => clamp(score, MIN_SCORE, MAX_SCORE)
 
 // =============================================================================
-// 1.6 fp-ts の pipe を使った関数合成
+// 1.6 Effect の pipe を使った関数合成
 // =============================================================================
 
 /**

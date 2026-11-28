@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import * as O from 'fp-ts/Option'
+import { Option } from 'effect'
 import {
   add,
   stringLength,
@@ -220,15 +220,15 @@ describe('第2章: 純粋関数とテスト', () => {
     describe('average', () => {
       it('リストの平均を計算する', () => {
         const result = average([1, 2, 3, 4, 5])
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(3)
         }
       })
 
       it('空リストはNoneを返す', () => {
         const result = average([])
-        expect(O.isNone(result)).toBe(true)
+        expect(Option.isNone(result)).toBe(true)
       })
     })
   })

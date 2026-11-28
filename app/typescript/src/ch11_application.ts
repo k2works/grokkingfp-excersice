@@ -1,39 +1,41 @@
 /**
- * Chapter 11 & 12: Practical Application Building and Testing
+ * Chapter 11 & 12: 実践的なアプリケーション構築とテスト
  *
- * This module implements a TravelGuide application demonstrating:
- * - Domain modeling with branded types
- * - DataAccess abstraction
- * - Resource management pattern
- * - Cache implementation with Ref
- * - SearchReport for observability
- * - Property-based testing concepts
+ * TravelGuide アプリケーションを通して次を学びます。
+ * - Brand によるドメインモデリング
+ * - Context.Service と Layer による依存性注入
+ * - Scope によるリソース管理
+ * - Ref を使ったキャッシュ
+ * - SearchReport による可観測性
+ * - テスト戦略
  */
 
-import * as T from 'fp-ts/Task'
-import * as TE from 'fp-ts/TaskEither'
-import * as E from 'fp-ts/Either'
-import * as O from 'fp-ts/Option'
-import * as A from 'fp-ts/ReadonlyArray'
-import { pipe } from 'fp-ts/function'
+import {
+  Array as Arr,
+  Brand,
+  Context,
+  Data,
+  Effect,
+  Layer,
+  Option,
+  Order,
+  Ref,
+  Result,
+  Scope,
+  pipe,
+} from 'effect'
 
 // =============================================================================
 // 11.1 Domain Model - Branded Types
 // =============================================================================
 
 /**
- * LocationId - branded type for type-safe location identifiers
+ * LocationId - 型安全な場所の識別子
  */
-export type LocationId = string & { readonly _brand: unique symbol }
+export type LocationId = string & Brand.Brand<'LocationId'>
 
-export const LocationId = {
-  of: (value: string): LocationId => value as LocationId,
-  value: (id: LocationId): string => id,
-}
+export const LocationId = Brand.nominal<LocationId>()
 
-/**
- * Location - represents a geographical location
- */
 export interface Location {
   readonly id: LocationId
   readonly name: string
@@ -44,66 +46,40 @@ export const createLocation = (
   id: string,
   name: string,
   population: number
-): Location => ({
-  id: LocationId.of(id),
-  name,
-  population,
-})
+): Location => ({ id: LocationId(id), name, population })
 
-/**
- * Attraction - represents a tourist attraction
- */
 export interface Attraction {
   readonly name: string
-  readonly description: O.Option<string>
+  readonly description: Option.Option<string>
   readonly location: Location
 }
 
 export const createAttraction = (
   name: string,
-  description: O.Option<string>,
+  description: Option.Option<string>,
   location: Location
-): Attraction => ({
-  name,
-  description,
-  location,
-})
+): Attraction => ({ name, description, location })
 
-/**
- * MusicArtist - represents a music artist from a location
- */
 export interface MusicArtist {
   readonly name: string
-  readonly genre: O.Option<string>
+  readonly genre: Option.Option<string>
 }
 
 export const createMusicArtist = (
   name: string,
-  genre: O.Option<string> = O.none
-): MusicArtist => ({
-  name,
-  genre,
-})
+  genre: Option.Option<string> = Option.none()
+): MusicArtist => ({ name, genre })
 
-/**
- * Movie - represents a movie about a location
- */
 export interface Movie {
   readonly name: string
-  readonly year: O.Option<number>
+  readonly year: Option.Option<number>
 }
 
 export const createMovie = (
   name: string,
-  year: O.Option<number> = O.none
-): Movie => ({
-  name,
-  year,
-})
+  year: Option.Option<number> = Option.none()
+): Movie => ({ name, year })
 
-/**
- * Hotel - represents a hotel near a location
- */
 export interface Hotel {
   readonly name: string
   readonly rating: number
@@ -114,19 +90,12 @@ export const createHotel = (
   name: string,
   rating: number,
   location: Location
-): Hotel => ({
-  name,
-  rating,
-  location,
-})
+): Hotel => ({ name, rating, location })
 
 // =============================================================================
-// 11.2 SearchReport - for observability and testability
+// 11.2 SearchReport - 可観測性とテスト容易性
 // =============================================================================
 
-/**
- * SearchReport - tracks search statistics and errors
- */
 export interface SearchReport {
   readonly attractionsSearched: number
   readonly artistsFound: number
@@ -158,9 +127,6 @@ export const combineSearchReports = (
   errors: [...a.errors, ...b.errors],
 })
 
-/**
- * TravelGuide - the main result type combining attraction with related info
- */
 export interface TravelGuide {
   readonly attraction: Attraction
   readonly subjects: readonly string[]
@@ -171,11 +137,7 @@ export const createTravelGuide = (
   attraction: Attraction,
   subjects: readonly string[],
   searchReport: SearchReport
-): TravelGuide => ({
-  attraction,
-  subjects,
-  searchReport,
-})
+): TravelGuide => ({ attraction, subjects, searchReport })
 
 // =============================================================================
 // 11.3 Attraction Ordering
@@ -186,372 +148,275 @@ export type AttractionOrdering = 'ByName' | 'ByLocationPopulation'
 export const ByName: AttractionOrdering = 'ByName'
 export const ByLocationPopulation: AttractionOrdering = 'ByLocationPopulation'
 
-export const compareAttractions = (
+export const attractionOrder = (
   ordering: AttractionOrdering
-): ((a: Attraction, b: Attraction) => number) => {
+): Order.Order<Attraction> => {
   switch (ordering) {
     case 'ByName':
-      return (a, b) => a.name.localeCompare(b.name)
+      return Order.mapInput(Order.String, (a: Attraction) => a.name)
     case 'ByLocationPopulation':
-      return (a, b) => b.location.population - a.location.population
+      return Order.flip(
+        Order.mapInput(Order.Number, (a: Attraction) => a.location.population)
+      )
   }
 }
 
 // =============================================================================
-// 11.4 DataAccess Interface
+// 11.4 DataAccess サービス
 // =============================================================================
 
-/**
- * DataAccess - interface for data access operations
- * All methods return Task or TaskEither for purity
- */
-export interface DataAccess {
+/** データソースへのアクセスが失敗したことを表すエラー */
+export class DataAccessError extends Data.TaggedError('DataAccessError')<{
+  readonly message: string
+}> {}
+
+export interface DataAccessShape {
   readonly findAttractions: (
     name: string,
     ordering: AttractionOrdering,
     limit: number
-  ) => T.Task<readonly Attraction[]>
+  ) => Effect.Effect<readonly Attraction[]>
 
   readonly findArtistsFromLocation: (
     locationId: LocationId,
     limit: number
-  ) => T.Task<E.Either<string, readonly MusicArtist[]>>
+  ) => Effect.Effect<readonly MusicArtist[], DataAccessError>
 
   readonly findMoviesAboutLocation: (
     locationId: LocationId,
     limit: number
-  ) => T.Task<E.Either<string, readonly Movie[]>>
+  ) => Effect.Effect<readonly Movie[], DataAccessError>
 
   readonly findHotelsNearLocation: (
     locationId: LocationId,
     limit: number
-  ) => T.Task<E.Either<string, readonly Hotel[]>>
+  ) => Effect.Effect<readonly Hotel[], DataAccessError>
 }
 
-// =============================================================================
-// 11.5 Resource Pattern
-// =============================================================================
-
 /**
- * Resource - pattern for safe resource acquisition and release
+ * DataAccess サービス。
+ * 利用側は `yield* DataAccess` で実装を受け取り、
+ * 実装は Layer として外から提供する。
  */
-export interface Resource<A> {
-  readonly use: <B>(f: (a: A) => T.Task<B>) => T.Task<B>
-}
-
-export const makeResource = <A>(
-  acquire: T.Task<A>,
-  release: (a: A) => T.Task<void>
-): Resource<A> => ({
-  use: <B>(f: (a: A) => T.Task<B>): T.Task<B> =>
-    async () => {
-      const resource = await acquire()
-      try {
-        return await f(resource)()
-      } finally {
-        await release(resource)()
-      }
-    },
-})
-
-/**
- * ResourceEither - Resource that can fail during acquisition
- */
-export interface ResourceEither<E, A> {
-  readonly use: <B>(f: (a: A) => TE.TaskEither<E, B>) => TE.TaskEither<E, B>
-}
-
-export const makeResourceEither = <E, A>(
-  acquire: TE.TaskEither<E, A>,
-  release: (a: A) => T.Task<void>
-): ResourceEither<E, A> => ({
-  use: <B>(f: (a: A) => TE.TaskEither<E, B>): TE.TaskEither<E, B> =>
-    async () => {
-      const acquireResult = await acquire()
-      if (E.isLeft(acquireResult)) {
-        return acquireResult
-      }
-      const resource = acquireResult.right
-      try {
-        return await f(resource)()
-      } finally {
-        await release(resource)()
-      }
-    },
-})
-
-/**
- * Bracket pattern - acquire, use, release
- */
-export const bracket = <A, B>(
-  acquire: T.Task<A>,
-  use: (a: A) => T.Task<B>,
-  release: (a: A) => T.Task<void>
-): T.Task<B> => makeResource(acquire, release).use(use)
-
-export const bracketEither = <E, A, B>(
-  acquire: TE.TaskEither<E, A>,
-  use: (a: A) => TE.TaskEither<E, B>,
-  release: (a: A) => T.Task<void>
-): TE.TaskEither<E, B> => makeResourceEither(acquire, release).use(use)
+export class DataAccess extends Context.Service<DataAccess, DataAccessShape>()(
+  'grokkingfp/DataAccess'
+) {}
 
 // =============================================================================
-// 11.6 Ref-based Cache
+// 11.5 リソース管理
 // =============================================================================
 
 /**
- * CacheRef - atomic reference for caching
+ * Scope を使うリソースを作成する。
+ * Scope が閉じるとき（成功・失敗・中断のいずれでも）release が実行される。
  */
+export const makeResource = <A, E>(
+  acquire: Effect.Effect<A, E>,
+  release: (a: A) => Effect.Effect<void>
+): Effect.Effect<A, E, Scope.Scope> => Effect.acquireRelease(acquire, release)
+
+/** 取得、使用、解放を 1 つの式で書く。 */
+export const bracket = <A, B, E, E2>(
+  acquire: Effect.Effect<A, E>,
+  use: (a: A) => Effect.Effect<B, E2>,
+  release: (a: A) => Effect.Effect<void>
+): Effect.Effect<B, E | E2> => Effect.acquireUseRelease(acquire, use, release)
+
+// =============================================================================
+// 11.6 Ref ベースのキャッシュ
+// =============================================================================
+
 export interface CacheRef<K, V> {
-  readonly get: (key: K) => T.Task<O.Option<V>>
-  readonly set: (key: K, value: V) => T.Task<void>
-  readonly getOrCompute: (key: K, compute: T.Task<V>) => T.Task<V>
-  readonly clear: () => T.Task<void>
-  readonly size: () => T.Task<number>
+  readonly get: (key: K) => Effect.Effect<Option.Option<V>>
+  readonly set: (key: K, value: V) => Effect.Effect<void>
+  /** キャッシュになければ計算する。失敗した結果はキャッシュしない。 */
+  readonly getOrCompute: <E, R>(
+    key: K,
+    compute: Effect.Effect<V, E, R>
+  ) => Effect.Effect<V, E, R>
+  readonly clear: Effect.Effect<void>
+  readonly size: Effect.Effect<number>
 }
 
-export const createCacheRef = <K, V>(): CacheRef<K, V> => {
-  const cache = new Map<K, V>()
+export const makeCacheRef = <K, V>(): Effect.Effect<CacheRef<K, V>> =>
+  Effect.gen(function* () {
+    const ref = yield* Ref.make<ReadonlyMap<K, V>>(new Map())
 
-  return {
-    get: (key: K) => () => Promise.resolve(O.fromNullable(cache.get(key))),
-    set: (key: K, value: V) => () => {
-      cache.set(key, value)
-      return Promise.resolve()
-    },
-    getOrCompute: (key: K, compute: T.Task<V>) => async () => {
-      const existing = cache.get(key)
-      if (existing !== undefined) {
-        return existing
-      }
-      const value = await compute()
-      cache.set(key, value)
-      return value
-    },
-    clear: () => () => {
-      cache.clear()
-      return Promise.resolve()
-    },
-    size: () => () => Promise.resolve(cache.size),
-  }
-}
+    const get = (key: K) =>
+      Ref.get(ref).pipe(
+        Effect.map((map) =>
+          map.has(key) ? Option.some(map.get(key) as V) : Option.none()
+        )
+      )
 
-/**
- * Create a cached version of DataAccess
- */
+    const set = (key: K, value: V) =>
+      Ref.update(ref, (map) => new Map(map).set(key, value))
+
+    const getOrCompute = <E, R>(key: K, compute: Effect.Effect<V, E, R>) =>
+      get(key).pipe(
+        Effect.flatMap(
+          Option.match({
+            onNone: () => compute.pipe(Effect.tap((value) => set(key, value))),
+            onSome: (value) => Effect.succeed(value),
+          })
+        )
+      )
+
+    return {
+      get,
+      set,
+      getOrCompute,
+      clear: Ref.set(ref, new Map()),
+      size: Ref.get(ref).pipe(Effect.map((map) => map.size)),
+    }
+  })
+
+/** DataAccess にキャッシュを追加する。 */
 export const cachedDataAccess = (
-  dataAccess: DataAccess
-): T.Task<DataAccess> => async () => {
-  const attractionsCache = createCacheRef<string, readonly Attraction[]>()
-  const artistsCache = createCacheRef<
-    string,
-    E.Either<string, readonly MusicArtist[]>
-  >()
-  const moviesCache = createCacheRef<
-    string,
-    E.Either<string, readonly Movie[]>
-  >()
-  const hotelsCache = createCacheRef<
-    string,
-    E.Either<string, readonly Hotel[]>
-  >()
+  dataAccess: DataAccessShape
+): Effect.Effect<DataAccessShape> =>
+  Effect.gen(function* () {
+    const attractions = yield* makeCacheRef<string, readonly Attraction[]>()
+    const artists = yield* makeCacheRef<string, readonly MusicArtist[]>()
+    const movies = yield* makeCacheRef<string, readonly Movie[]>()
+    const hotels = yield* makeCacheRef<string, readonly Hotel[]>()
 
-  return {
-    findAttractions: (name, ordering, limit) => {
-      const key = `${name}-${ordering}-${limit}`
-      return attractionsCache.getOrCompute(
-        key,
-        dataAccess.findAttractions(name, ordering, limit)
-      )
-    },
-    findArtistsFromLocation: (locationId, limit) => {
-      const key = `${LocationId.value(locationId)}-${limit}`
-      return artistsCache.getOrCompute(
-        key,
-        dataAccess.findArtistsFromLocation(locationId, limit)
-      )
-    },
-    findMoviesAboutLocation: (locationId, limit) => {
-      const key = `${LocationId.value(locationId)}-${limit}`
-      return moviesCache.getOrCompute(
-        key,
-        dataAccess.findMoviesAboutLocation(locationId, limit)
-      )
-    },
-    findHotelsNearLocation: (locationId, limit) => {
-      const key = `${LocationId.value(locationId)}-${limit}`
-      return hotelsCache.getOrCompute(
-        key,
-        dataAccess.findHotelsNearLocation(locationId, limit)
-      )
-    },
-  }
-}
+    return {
+      findAttractions: (name, ordering, limit) =>
+        attractions.getOrCompute(
+          JSON.stringify([name, ordering, limit]),
+          dataAccess.findAttractions(name, ordering, limit)
+        ),
+      findArtistsFromLocation: (locationId, limit) =>
+        artists.getOrCompute(
+          JSON.stringify([locationId, limit]),
+          dataAccess.findArtistsFromLocation(locationId, limit)
+        ),
+      findMoviesAboutLocation: (locationId, limit) =>
+        movies.getOrCompute(
+          JSON.stringify([locationId, limit]),
+          dataAccess.findMoviesAboutLocation(locationId, limit)
+        ),
+      findHotelsNearLocation: (locationId, limit) =>
+        hotels.getOrCompute(
+          JSON.stringify([locationId, limit]),
+          dataAccess.findHotelsNearLocation(locationId, limit)
+        ),
+    }
+  })
+
+/** 下位の DataAccess をキャッシュ付きに差し替える Layer。 */
+export const cachedDataAccessLayer: Layer.Layer<DataAccess, never, DataAccess> =
+  Layer.effect(DataAccess, Effect.flatMap(DataAccess, cachedDataAccess))
 
 // =============================================================================
-// 11.7 TravelGuide Application Logic
+// 11.7 TravelGuide アプリケーションロジック
 // =============================================================================
 
-/**
- * Build a TravelGuide for a given attraction name
- */
+/** 失敗してもガイド作成を続けられるよう、結果とエラーに分ける。 */
+const itemsAndErrors = <A>(
+  result: Result.Result<readonly A[], DataAccessError>
+): { readonly items: readonly A[]; readonly errors: readonly string[] } =>
+  Result.match(result, {
+    onSuccess: (items) => ({ items, errors: [] }),
+    onFailure: (error) => ({ items: [], errors: [error.message] }),
+  })
+
+const guideFor = (
+  attraction: Attraction,
+  artistLimit: number,
+  movieLimit: number
+): Effect.Effect<TravelGuide, never, DataAccess> =>
+  Effect.gen(function* () {
+    const data = yield* DataAccess
+    const locationId = attraction.location.id
+
+    const [artistsResult, moviesResult] = yield* Effect.all(
+      [
+        Effect.result(data.findArtistsFromLocation(locationId, artistLimit)),
+        Effect.result(data.findMoviesAboutLocation(locationId, movieLimit)),
+      ],
+      { concurrency: 'unbounded' }
+    )
+    const artists = itemsAndErrors(artistsResult)
+    const movies = itemsAndErrors(moviesResult)
+
+    return createTravelGuide(
+      attraction,
+      [...artists.items, ...movies.items].map((item) => item.name),
+      createSearchReport(1, artists.items.length, movies.items.length, [
+        ...artists.errors,
+        ...movies.errors,
+      ])
+    )
+  })
+
+/** アトラクション名から TravelGuide を作成する。 */
 export const travelGuide = (
-  data: DataAccess,
   attractionName: string,
   artistLimit: number = 2,
   movieLimit: number = 2
-): T.Task<O.Option<TravelGuide>> => async () => {
-  const attractions = await data.findAttractions(
-    attractionName,
-    ByLocationPopulation,
-    1
-  )()
-
-  if (attractions.length === 0) {
-    return O.none
-  }
-
-  const attraction = attractions[0]
-  const locationId = attraction.location.id
-
-  const [artistsResult, moviesResult] = await Promise.all([
-    data.findArtistsFromLocation(locationId, artistLimit)(),
-    data.findMoviesAboutLocation(locationId, movieLimit)(),
-  ])
-
-  const errors: string[] = []
-  let artists: readonly MusicArtist[] = []
-  let movies: readonly Movie[] = []
-
-  if (E.isLeft(artistsResult)) {
-    errors.push(artistsResult.left)
-  } else {
-    artists = artistsResult.right
-  }
-
-  if (E.isLeft(moviesResult)) {
-    errors.push(moviesResult.left)
-  } else {
-    movies = moviesResult.right
-  }
-
-  const subjects = [
-    ...artists.map((a) => a.name),
-    ...movies.map((m) => m.name),
-  ]
-
-  const searchReport = createSearchReport(
-    attractions.length,
-    artists.length,
-    movies.length,
-    errors
+): Effect.Effect<Option.Option<TravelGuide>, never, DataAccess> =>
+  travelGuides(attractionName, 1, artistLimit, movieLimit).pipe(
+    Effect.map(Arr.head)
   )
 
-  return O.some(createTravelGuide(attraction, subjects, searchReport))
-}
-
-/**
- * Build TravelGuides for multiple attractions
- */
+/** 複数のアトラクションの TravelGuide を並列に作成する。 */
 export const travelGuides = (
-  data: DataAccess,
   attractionName: string,
   limit: number = 3,
   artistLimit: number = 2,
   movieLimit: number = 2
-): T.Task<readonly TravelGuide[]> => async () => {
-  const attractions = await data.findAttractions(
-    attractionName,
-    ByLocationPopulation,
-    limit
-  )()
+): Effect.Effect<readonly TravelGuide[], never, DataAccess> =>
+  Effect.gen(function* () {
+    const data = yield* DataAccess
+    const attractions = yield* data.findAttractions(
+      attractionName,
+      ByLocationPopulation,
+      limit
+    )
+    return yield* Effect.forEach(
+      attractions,
+      (attraction) => guideFor(attraction, artistLimit, movieLimit),
+      { concurrency: 'unbounded' }
+    )
+  })
 
-  if (attractions.length === 0) {
-    return []
-  }
-
-  const guides = await Promise.all(
-    attractions.map(async (attraction) => {
-      const locationId = attraction.location.id
-
-      const [artistsResult, moviesResult] = await Promise.all([
-        data.findArtistsFromLocation(locationId, artistLimit)(),
-        data.findMoviesAboutLocation(locationId, movieLimit)(),
-      ])
-
-      const errors: string[] = []
-      let artists: readonly MusicArtist[] = []
-      let movies: readonly Movie[] = []
-
-      if (E.isLeft(artistsResult)) {
-        errors.push(artistsResult.left)
-      } else {
-        artists = artistsResult.right
-      }
-
-      if (E.isLeft(moviesResult)) {
-        errors.push(moviesResult.left)
-      } else {
-        movies = moviesResult.right
-      }
-
-      const subjects = [
-        ...artists.map((a) => a.name),
-        ...movies.map((m) => m.name),
-      ]
-
-      const searchReport = createSearchReport(1, artists.length, movies.length, errors)
-
-      return createTravelGuide(attraction, subjects, searchReport)
-    })
-  )
-
-  return guides
+export type TravelGuideWithHotels = TravelGuide & {
+  readonly hotels: readonly Hotel[]
 }
 
-/**
- * Get TravelGuide with hotels
- */
+/** ホテル情報付きの TravelGuide を作成する。 */
 export const travelGuideWithHotels = (
-  data: DataAccess,
   attractionName: string,
   hotelLimit: number = 3
-): T.Task<O.Option<TravelGuide & { readonly hotels: readonly Hotel[] }>> =>
-  async () => {
-    const guideOption = await travelGuide(data, attractionName)()
-
-    if (O.isNone(guideOption)) {
-      return O.none
+): Effect.Effect<Option.Option<TravelGuideWithHotels>, never, DataAccess> =>
+  Effect.gen(function* () {
+    const data = yield* DataAccess
+    const found = yield* travelGuide(attractionName)
+    if (Option.isNone(found)) {
+      return Option.none()
     }
-
-    const guide = guideOption.value
-    const locationId = guide.attraction.location.id
-
-    const hotelsResult = await data.findHotelsNearLocation(
-      locationId,
-      hotelLimit
-    )()
-
-    const hotels = E.isRight(hotelsResult) ? hotelsResult.right : []
-    const errors = E.isLeft(hotelsResult) ? [hotelsResult.left] : []
-
-    return O.some({
+    const guide = found.value
+    const hotels = itemsAndErrors(
+      yield* Effect.result(
+        data.findHotelsNearLocation(guide.attraction.location.id, hotelLimit)
+      )
+    )
+    return Option.some({
       ...guide,
-      hotels,
+      hotels: hotels.items,
       searchReport: combineSearchReports(
         guide.searchReport,
-        createSearchReport(0, 0, 0, errors)
+        createSearchReport(0, 0, 0, hotels.errors)
       ),
     })
-  }
+  })
 
 // =============================================================================
-// 11.8 Test Data Access (Stub)
+// 11.8 テスト用 DataAccess（スタブ）
 // =============================================================================
 
-/**
- * Create a test DataAccess with configurable data
- */
 export interface TestDataConfig {
   readonly attractions?: readonly Attraction[]
   readonly artists?: readonly MusicArtist[]
@@ -562,264 +427,101 @@ export interface TestDataConfig {
   readonly hotelsError?: string
 }
 
+const stubbed = <A>(
+  items: readonly A[],
+  limit: number,
+  error: string | undefined
+): Effect.Effect<readonly A[], DataAccessError> =>
+  error === undefined
+    ? Effect.succeed(items.slice(0, limit))
+    : Effect.fail(new DataAccessError({ message: error }))
+
 export const createTestDataAccess = (
   config: TestDataConfig = {}
-): DataAccess => {
-  const {
-    attractions = [],
-    artists = [],
-    movies = [],
-    hotels = [],
-    artistsError,
-    moviesError,
-    hotelsError,
-  } = config
+): DataAccessShape => {
+  const { attractions = [], artists = [], movies = [], hotels = [] } = config
 
   return {
-    findAttractions: (name, ordering, limit) => async () => {
-      const filtered = attractions.filter((a) =>
-        a.name.toLowerCase().includes(name.toLowerCase())
-      )
-      const sorted = [...filtered].sort(compareAttractions(ordering))
-      return sorted.slice(0, limit)
-    },
-
-    findArtistsFromLocation: (_locationId, limit) => async () => {
-      if (artistsError) {
-        return E.left(artistsError)
-      }
-      return E.right(artists.slice(0, limit))
-    },
-
-    findMoviesAboutLocation: (_locationId, limit) => async () => {
-      if (moviesError) {
-        return E.left(moviesError)
-      }
-      return E.right(movies.slice(0, limit))
-    },
-
-    findHotelsNearLocation: (_locationId, limit) => async () => {
-      if (hotelsError) {
-        return E.left(hotelsError)
-      }
-      return E.right(hotels.slice(0, limit))
-    },
+    findAttractions: (name, ordering, limit) =>
+      Effect.sync(() =>
+        pipe(
+          attractions.filter((a) =>
+            a.name.toLowerCase().includes(name.toLowerCase())
+          ),
+          Arr.sort(attractionOrder(ordering)),
+          Arr.take(limit)
+        )
+      ),
+    findArtistsFromLocation: (_locationId, limit) =>
+      stubbed(artists, limit, config.artistsError),
+    findMoviesAboutLocation: (_locationId, limit) =>
+      stubbed(movies, limit, config.moviesError),
+    findHotelsNearLocation: (_locationId, limit) =>
+      stubbed(hotels, limit, config.hotelsError),
   }
 }
 
-// =============================================================================
-// 12.1 Property-based Testing Helpers
-// =============================================================================
-
-/**
- * Generator type for property-based testing
- */
-export type Generator<A> = () => A
-
-/**
- * Simple random generators for property-based testing
- */
-export const Gen = {
-  /**
-   * Generate a random integer in range [min, max]
-   */
-  int: (min: number, max: number): Generator<number> => () =>
-    Math.floor(Math.random() * (max - min + 1)) + min,
-
-  /**
-   * Generate a random positive integer
-   */
-  posInt: (max: number = 1000000): Generator<number> => () =>
-    Math.floor(Math.random() * max) + 1,
-
-  /**
-   * Generate a random alphanumeric string
-   */
-  alphaNumStr: (maxLength: number = 10): Generator<string> => () => {
-    const chars =
-      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-    const length = Math.floor(Math.random() * maxLength) + 1
-    return Array.from(
-      { length },
-      () => chars[Math.floor(Math.random() * chars.length)]
-    ).join('')
-  },
-
-  /**
-   * Generate an optional value
-   */
-  option: <A>(gen: Generator<A>): Generator<O.Option<A>> => () =>
-    Math.random() > 0.5 ? O.some(gen()) : O.none,
-
-  /**
-   * Generate a list of values
-   */
-  list: <A>(gen: Generator<A>, maxSize: number = 10): Generator<readonly A[]> =>
-    () => {
-      const size = Math.floor(Math.random() * maxSize)
-      return Array.from({ length: size }, () => gen())
-    },
-
-  /**
-   * Generate a LocationId
-   */
-  locationId: (): Generator<LocationId> => () =>
-    LocationId.of(`Q${Math.floor(Math.random() * 1000000)}`),
-
-  /**
-   * Generate a Location
-   */
-  location: (): Generator<Location> => () =>
-    createLocation(
-      Gen.locationId()(),
-      Gen.alphaNumStr(20)(),
-      Gen.posInt(10000000)()
-    ),
-
-  /**
-   * Generate an Attraction
-   */
-  attraction: (): Generator<Attraction> => () =>
-    createAttraction(
-      Gen.alphaNumStr(30)(),
-      Gen.option(Gen.alphaNumStr(100))(),
-      Gen.location()()
-    ),
-
-  /**
-   * Generate a MusicArtist
-   */
-  musicArtist: (): Generator<MusicArtist> => () =>
-    createMusicArtist(Gen.alphaNumStr(20)(), Gen.option(Gen.alphaNumStr(10))()),
-
-  /**
-   * Generate a Movie
-   */
-  movie: (): Generator<Movie> => () =>
-    createMovie(
-      Gen.alphaNumStr(30)(),
-      Gen.option(() => Gen.int(1900, 2024)())()
-    ),
-}
-
-/**
- * Run a property-based test
- */
-export const forAll = <A>(
-  gen: Generator<A>,
-  property: (a: A) => boolean,
-  iterations: number = 100
-): boolean => {
-  for (let i = 0; i < iterations; i++) {
-    const value = gen()
-    if (!property(value)) {
-      return false
-    }
-  }
-  return true
-}
-
-/**
- * Run a property-based test with two generators
- */
-export const forAll2 = <A, B>(
-  genA: Generator<A>,
-  genB: Generator<B>,
-  property: (a: A, b: B) => boolean,
-  iterations: number = 100
-): boolean => {
-  for (let i = 0; i < iterations; i++) {
-    const a = genA()
-    const b = genB()
-    if (!property(a, b)) {
-      return false
-    }
-  }
-  return true
-}
+/** テスト用の実装を提供する Layer。 */
+export const testDataAccessLayer = (
+  config: TestDataConfig = {}
+): Layer.Layer<DataAccess> =>
+  Layer.succeed(DataAccess, createTestDataAccess(config))
 
 // =============================================================================
-// 12.2 Location Filtering Example
+// 12.1 Location Filtering Example
 // =============================================================================
 
-/**
- * Filter locations by minimum population
- */
 export const filterPopularLocations = (
   locations: readonly Location[],
   minPopulation: number
 ): readonly Location[] => locations.filter((l) => l.population >= minPopulation)
 
-/**
- * Sort locations by population descending
- */
 export const sortLocationsByPopulation = (
   locations: readonly Location[]
 ): readonly Location[] =>
-  [...locations].sort((a, b) => b.population - a.population)
+  Arr.sort(
+    locations,
+    Order.flip(Order.mapInput(Order.Number, (l: Location) => l.population))
+  )
 
-/**
- * Get top N popular locations
- */
 export const topPopularLocations = (
   locations: readonly Location[],
   n: number
-): readonly Location[] => pipe(locations, sortLocationsByPopulation, A.takeLeft(n))
+): readonly Location[] =>
+  pipe(locations, sortLocationsByPopulation, Arr.take(n))
 
 // =============================================================================
-// 12.3 Validation Helpers
+// 12.2 Validation Helpers
 // =============================================================================
 
-/**
- * Validate attraction name is not empty
- */
 export const validateAttractionName = (
   name: string
-): E.Either<string, string> =>
+): Result.Result<string, string> =>
   name.trim().length > 0
-    ? E.right(name.trim())
-    : E.left('Attraction name cannot be empty')
+    ? Result.succeed(name.trim())
+    : Result.fail('Attraction name cannot be empty')
 
-/**
- * Validate limit is positive
- */
-export const validateLimit = (limit: number): E.Either<string, number> =>
-  limit > 0 ? E.right(limit) : E.left('Limit must be positive')
+export const validateLimit = (limit: number): Result.Result<number, string> =>
+  limit > 0 ? Result.succeed(limit) : Result.fail('Limit must be positive')
 
-/**
- * Validate population is non-negative
- */
 export const validatePopulation = (
   population: number
-): E.Either<string, number> =>
+): Result.Result<number, string> =>
   population >= 0
-    ? E.right(population)
-    : E.left('Population cannot be negative')
+    ? Result.succeed(population)
+    : Result.fail('Population cannot be negative')
 
-/**
- * Validate hotel rating is between 0 and 5
- */
-export const validateRating = (rating: number): E.Either<string, number> =>
+export const validateRating = (rating: number): Result.Result<number, string> =>
   rating >= 0 && rating <= 5
-    ? E.right(rating)
-    : E.left('Rating must be between 0 and 5')
+    ? Result.succeed(rating)
+    : Result.fail('Rating must be between 0 and 5')
 
 // =============================================================================
-// 12.4 Sample Data
+// 12.3 Sample Data
 // =============================================================================
 
-export const sampleLocation1: Location = createLocation(
-  'Q90',
-  'Paris',
-  2161000
-)
-
-export const sampleLocation2: Location = createLocation(
-  'Q84',
-  'London',
-  8982000
-)
-
+export const sampleLocation1: Location = createLocation('Q90', 'Paris', 2161000)
+export const sampleLocation2: Location = createLocation('Q84', 'London', 8982000)
 export const sampleLocation3: Location = createLocation(
   'Q60',
   'New York City',
@@ -828,61 +530,62 @@ export const sampleLocation3: Location = createLocation(
 
 export const sampleAttraction1: Attraction = createAttraction(
   'Eiffel Tower',
-  O.some('Iconic iron lattice tower on the Champ de Mars'),
+  Option.some('Iconic iron lattice tower on the Champ de Mars'),
   sampleLocation1
 )
 
 export const sampleAttraction2: Attraction = createAttraction(
   'Big Ben',
-  O.some('Famous clock tower at the north end of the Palace of Westminster'),
+  Option.some('Famous clock tower at the north end of the Palace of Westminster'),
   sampleLocation2
 )
 
 export const sampleAttraction3: Attraction = createAttraction(
   'Statue of Liberty',
-  O.some('Colossal neoclassical sculpture on Liberty Island'),
+  Option.some('Colossal neoclassical sculpture on Liberty Island'),
   sampleLocation3
 )
 
 export const sampleArtist1: MusicArtist = createMusicArtist(
   'Édith Piaf',
-  O.some('Chanson')
+  Option.some('Chanson')
 )
-
 export const sampleArtist2: MusicArtist = createMusicArtist(
   'The Beatles',
-  O.some('Rock')
+  Option.some('Rock')
 )
-
 export const sampleArtist3: MusicArtist = createMusicArtist(
   'Jay-Z',
-  O.some('Hip hop')
+  Option.some('Hip hop')
 )
 
-export const sampleMovie1: Movie = createMovie('Midnight in Paris', O.some(2011))
-export const sampleMovie2: Movie = createMovie('Love Actually', O.some(2003))
-export const sampleMovie3: Movie = createMovie('Home Alone 2', O.some(1992))
+export const sampleMovie1: Movie = createMovie(
+  'Midnight in Paris',
+  Option.some(2011)
+)
+export const sampleMovie2: Movie = createMovie(
+  'Love Actually',
+  Option.some(2003)
+)
+export const sampleMovie3: Movie = createMovie(
+  'Home Alone 2',
+  Option.some(1992)
+)
 
 export const sampleHotel1: Hotel = createHotel(
   'Hôtel Plaza Athénée',
   4.8,
   sampleLocation1
 )
-
 export const sampleHotel2: Hotel = createHotel('The Ritz', 4.9, sampleLocation2)
+export const sampleHotel3: Hotel = createHotel('The Plaza', 4.7, sampleLocation3)
 
-export const sampleHotel3: Hotel = createHotel(
-  'The Plaza',
-  4.7,
-  sampleLocation3
-)
-
-/**
- * Create a fully configured test DataAccess with sample data
- */
-export const sampleDataAccess: DataAccess = createTestDataAccess({
+export const sampleDataConfig: TestDataConfig = {
   attractions: [sampleAttraction1, sampleAttraction2, sampleAttraction3],
   artists: [sampleArtist1, sampleArtist2, sampleArtist3],
   movies: [sampleMovie1, sampleMovie2, sampleMovie3],
   hotels: [sampleHotel1, sampleHotel2, sampleHotel3],
-})
+}
+
+export const sampleDataAccessLayer: Layer.Layer<DataAccess> =
+  testDataAccessLayer(sampleDataConfig)

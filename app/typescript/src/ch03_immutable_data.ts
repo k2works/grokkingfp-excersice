@@ -5,8 +5,7 @@
  * データを「変更」する代わりに、新しいデータを「作成」します。
  */
 
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
+import { Array as Arr, pipe } from 'effect'
 
 // =============================================================================
 // 3.1 イミュータブルなリスト操作
@@ -283,41 +282,41 @@ export const removeKey = <K, V>(
 ): ReadonlyMap<K, V> => new Map([...m].filter(([k]) => k !== key))
 
 // =============================================================================
-// 3.8 fp-ts を使ったイミュータブル操作
+// 3.8 Effect を使ったイミュータブル操作
 // =============================================================================
 
 /**
- * fp-ts の ReadonlyArray を使って要素を追加する。
+ * Effect の Array を使って要素を追加する。
  *
  * @example
- * appendWithFpts(["a", "b"], "c") // => ["a", "b", "c"]
+ * appendWithEffect(["a", "b"], "c") // => ["a", "b", "c"]
  */
-export const appendWithFpts = <T>(
+export const appendWithEffect = <T>(
   lst: readonly T[],
   element: T
 ): readonly T[] =>
-  pipe(lst, RA.append(element))
+  pipe(lst, Arr.append(element))
 
 /**
- * fp-ts の ReadonlyArray を使って先頭に要素を追加する。
+ * Effect の Array を使って先頭に要素を追加する。
  *
  * @example
- * prependWithFpts(["b", "c"], "a") // => ["a", "b", "c"]
+ * prependWithEffect(["b", "c"], "a") // => ["a", "b", "c"]
  */
-export const prependWithFpts = <T>(
+export const prependWithEffect = <T>(
   lst: readonly T[],
   element: T
 ): readonly T[] =>
-  pipe(lst, RA.prepend(element))
+  pipe(lst, Arr.prepend(element))
 
 /**
- * fp-ts の ReadonlyArray を使ってリストを連結する。
+ * Effect の Array を使ってリストを連結する。
  *
  * @example
- * concatWithFpts(["a", "b"], ["c", "d"]) // => ["a", "b", "c", "d"]
+ * concatWithEffect(["a", "b"], ["c", "d"]) // => ["a", "b", "c", "d"]
  */
-export const concatWithFpts = <T>(
+export const concatWithEffect = <T>(
   lst1: readonly T[],
   lst2: readonly T[]
 ): readonly T[] =>
-  pipe(lst1, RA.concat(lst2))
+  pipe(lst1, Arr.appendAll(lst2))

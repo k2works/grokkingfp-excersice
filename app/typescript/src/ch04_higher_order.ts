@@ -6,11 +6,7 @@
  * 引数として渡したりすることができます。
  */
 
-import { pipe, flow } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
-import * as Ord from 'fp-ts/Ord'
-import * as N from 'fp-ts/number'
-import * as S from 'fp-ts/string'
+import { Array as Arr, Order, pipe } from 'effect'
 
 // =============================================================================
 // 4.1 関数を引数として渡す（sortBy、map、filter）
@@ -39,7 +35,7 @@ export const rankedWords = (
 ): readonly string[] =>
   pipe(
     words,
-    RA.sortBy([Ord.reverse(Ord.contramap(wordScore)(N.Ord))])
+    Arr.sort(Order.flip(Order.mapInput(Order.Number, wordScore)))
   )
 
 /**
@@ -51,7 +47,7 @@ export const rankedWords = (
 export const sortByLength = (words: readonly string[]): readonly string[] =>
   pipe(
     words,
-    RA.sortBy([Ord.contramap((s: string) => s.length)(N.Ord)])
+    Arr.sort(Order.mapInput(Order.Number, (s: string) => s.length))
   )
 
 /**
@@ -63,7 +59,7 @@ export const sortByLength = (words: readonly string[]): readonly string[] =>
 export const sortByLengthDesc = (words: readonly string[]): readonly string[] =>
   pipe(
     words,
-    RA.sortBy([Ord.reverse(Ord.contramap((s: string) => s.length)(N.Ord))])
+    Arr.sort(Order.flip(Order.mapInput(Order.Number, (s: string) => s.length)))
   )
 
 /**
@@ -86,7 +82,7 @@ export const numberOfS = (s: string): number =>
 export const sortByNumberOfS = (words: readonly string[]): readonly string[] =>
   pipe(
     words,
-    RA.sortBy([Ord.contramap(numberOfS)(N.Ord)])
+    Arr.sort(Order.mapInput(Order.Number, numberOfS))
   )
 
 // =============================================================================
@@ -102,7 +98,7 @@ export const sortByNumberOfS = (words: readonly string[]): readonly string[] =>
 export const getLengths = (words: readonly string[]): readonly number[] =>
   pipe(
     words,
-    RA.map((word) => word.length)
+    Arr.map((word) => word.length)
   )
 
 /**
@@ -115,7 +111,7 @@ export const getScores = (
   words: readonly string[],
   wordScore: (word: string) => number
 ): readonly number[] =>
-  pipe(words, RA.map(wordScore))
+  pipe(words, Arr.map(wordScore))
 
 /**
  * 全ての数値を2倍にする。
@@ -126,7 +122,7 @@ export const getScores = (
 export const doubleAll = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.map((n) => n * 2)
+    Arr.map((n) => n * 2)
   )
 
 /**
@@ -138,7 +134,7 @@ export const doubleAll = (numbers: readonly number[]): readonly number[] =>
 export const negateAll = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.map((n) => -n)
+    Arr.map((n) => -n)
   )
 
 // =============================================================================
@@ -157,7 +153,7 @@ export const filterShortWords = (
 ): readonly string[] =>
   pipe(
     words,
-    RA.filter((word) => word.length <= maxLength)
+    Arr.filter((word) => word.length <= maxLength)
   )
 
 /**
@@ -169,7 +165,7 @@ export const filterShortWords = (
 export const filterOdd = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.filter((n) => n % 2 === 1)
+    Arr.filter((n) => n % 2 === 1)
   )
 
 /**
@@ -184,7 +180,7 @@ export const filterLargerThan = (
 ): readonly number[] =>
   pipe(
     numbers,
-    RA.filter((n) => n > threshold)
+    Arr.filter((n) => n > threshold)
   )
 
 /**
@@ -200,7 +196,7 @@ export const highScoringWords = (
 ): readonly string[] =>
   pipe(
     words,
-    RA.filter((word) => wordScore(word) > higherThan)
+    Arr.filter((word) => wordScore(word) > higherThan)
   )
 
 // =============================================================================
@@ -216,7 +212,7 @@ export const highScoringWords = (
 export const sumAll = (numbers: readonly number[]): number =>
   pipe(
     numbers,
-    RA.reduce(0, (acc, n) => acc + n)
+    Arr.reduce(0, (acc, n) => acc + n)
   )
 
 /**
@@ -228,7 +224,7 @@ export const sumAll = (numbers: readonly number[]): number =>
 export const totalLength = (words: readonly string[]): number =>
   pipe(
     words,
-    RA.reduce(0, (acc, word) => acc + word.length)
+    Arr.reduce(0, (acc, word) => acc + word.length)
   )
 
 /**
@@ -240,7 +236,7 @@ export const totalLength = (words: readonly string[]): number =>
 export const totalSCount = (words: readonly string[]): number =>
   pipe(
     words,
-    RA.reduce(0, (acc, word) => acc + numberOfS(word))
+    Arr.reduce(0, (acc, word) => acc + numberOfS(word))
   )
 
 /**
@@ -253,7 +249,7 @@ export const findMax = (numbers: readonly number[]): number | undefined => {
   if (numbers.length === 0) return undefined
   return pipe(
     numbers,
-    RA.reduce(numbers[0], (max, n) => (n > max ? n : max))
+    Arr.reduce(numbers[0], (max, n) => (n > max ? n : max))
   )
 }
 
@@ -269,7 +265,7 @@ export const cumulativeScore = (
 ): number =>
   pipe(
     words,
-    RA.reduce(0, (acc, word) => acc + wordScore(word))
+    Arr.reduce(0, (acc, word) => acc + wordScore(word))
   )
 
 // =============================================================================
@@ -381,7 +377,7 @@ export const highScoringWordsWithThreshold =
   (words: readonly string[]): readonly string[] =>
     pipe(
       words,
-      RA.filter((word) => wordScoreFn(word) > higherThan)
+      Arr.filter((word) => wordScoreFn(word) > higherThan)
     )
 
 // =============================================================================
@@ -456,7 +452,7 @@ export const sortByYear = (
 ): readonly ProgrammingLanguage[] =>
   pipe(
     languages,
-    RA.sortBy([Ord.contramap((l: ProgrammingLanguage) => l.year)(N.Ord)])
+    Arr.sort(Order.mapInput(Order.Number, (l: ProgrammingLanguage) => l.year))
   )
 
 /**
@@ -471,7 +467,7 @@ export const getNames = (
 ): readonly string[] =>
   pipe(
     languages,
-    RA.map((l) => l.name)
+    Arr.map((l) => l.name)
   )
 
 /**
@@ -487,5 +483,5 @@ export const filterYoungLanguages = (
 ): readonly ProgrammingLanguage[] =>
   pipe(
     languages,
-    RA.filter((l) => l.year > afterYear)
+    Arr.filter((l) => l.year > afterYear)
   )

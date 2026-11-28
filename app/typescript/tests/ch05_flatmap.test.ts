@@ -3,13 +3,12 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import * as O from 'fp-ts/Option'
+import { Option } from 'effect'
 import {
   flatten,
   flatMap,
   chainExample,
   createBook,
-  createMovie,
   bookAdaptations,
   getAllAuthors,
   getAllMovies,
@@ -17,7 +16,6 @@ import {
   recommendedBooks,
   getRecommendedAuthors,
   createPoint,
-  createPoint3d,
   generatePoints,
   generatePoints3d,
   duplicateEach,
@@ -52,7 +50,7 @@ describe('第5章: flatMap とネストしたリスト操作', () => {
     })
 
     describe('chainExample', () => {
-      it('fp-tsのchainを使ったflatMap', () => {
+      it('EffectのflatMapを使ったflatMap', () => {
         expect(chainExample([1, 2, 3], (x) => [x, x + 10])).toEqual([1, 11, 2, 12, 3, 13])
       })
     })
@@ -190,7 +188,7 @@ describe('第5章: flatMap とネストしたリスト操作', () => {
   describe('5.6 Option との組み合わせ', () => {
     describe('compactOptions', () => {
       it('Someの値だけを取り出す', () => {
-        const options = [O.some(1), O.none, O.some(2), O.none, O.some(3)]
+        const options = [Option.some(1), Option.none(), Option.some(2), Option.none(), Option.some(3)]
         expect(compactOptions(options)).toEqual([1, 2, 3])
       })
     })
@@ -198,7 +196,7 @@ describe('第5章: flatMap とネストしたリスト操作', () => {
     describe('filterMapExample', () => {
       it('Optionを返す関数を適用しSomeの値だけを取り出す', () => {
         const result = filterMapExample(
-          (s: string) => (s.length > 2 ? O.some(s.toUpperCase()) : O.none),
+          (s: string) => (s.length > 2 ? Option.some(s.toUpperCase()) : Option.none()),
           ['a', 'abc', 'de', 'xyz']
         )
         expect(result).toEqual(['ABC', 'XYZ'])
@@ -206,17 +204,17 @@ describe('第5章: flatMap とネストしたリスト操作', () => {
     })
   })
 
-  describe('5.7 sequenceT', () => {
+  describe('5.7 Option.all', () => {
     describe('combineOptions', () => {
       it('全てがSomeの場合のみSomeを返す', () => {
-        const result1 = combineOptions(O.some(1), O.some(2), O.some(3))
-        expect(O.isSome(result1)).toBe(true)
-        if (O.isSome(result1)) {
+        const result1 = combineOptions(Option.some(1), Option.some(2), Option.some(3))
+        expect(Option.isSome(result1)).toBe(true)
+        if (Option.isSome(result1)) {
           expect(result1.value).toEqual([1, 2, 3])
         }
 
-        const result2 = combineOptions(O.some(1), O.none, O.some(3))
-        expect(O.isNone(result2)).toBe(true)
+        const result2 = combineOptions(Option.some(1), Option.none(), Option.some(3))
+        expect(Option.isNone(result2)).toBe(true)
       })
     })
 
@@ -235,18 +233,18 @@ describe('第5章: flatMap とネストしたリスト操作', () => {
   describe('5.8 traverse', () => {
     describe('traverseOption', () => {
       it('全てSomeなら全体をSomeで包む', () => {
-        const safeDivide = (n: number) => (n === 0 ? O.none : O.some(10 / n))
+        const safeDivide = (n: number) => (n === 0 ? Option.none() : Option.some(10 / n))
         const result = traverseOption(safeDivide, [1, 2, 5])
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toEqual([10, 5, 2])
         }
       })
 
       it('一つでもNoneなら全体がNone', () => {
-        const safeDivide = (n: number) => (n === 0 ? O.none : O.some(10 / n))
+        const safeDivide = (n: number) => (n === 0 ? Option.none() : Option.some(10 / n))
         const result = traverseOption(safeDivide, [1, 0, 5])
-        expect(O.isNone(result)).toBe(true)
+        expect(Option.isNone(result)).toBe(true)
       })
     })
   })

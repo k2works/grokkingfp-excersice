@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import * as O from 'fp-ts/Option'
+import { Option } from 'effect'
 import {
   safeDivide,
   parseNumber,
@@ -41,20 +41,20 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
     describe('safeDivide', () => {
       it('正常な除算は some を返す', () => {
         const result = safeDivide(10, 2)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(5)
         }
       })
 
       it('0で除算すると none を返す', () => {
-        expect(O.isNone(safeDivide(10, 0))).toBe(true)
+        expect(Option.isNone(safeDivide(10, 0))).toBe(true)
       })
 
       it('整数の除算を行う', () => {
         const result = safeDivide(7, 2)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(3)
         }
       })
@@ -63,58 +63,58 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
     describe('parseNumber', () => {
       it('有効な数値文字列をパースする', () => {
         const result = parseNumber('42')
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(42)
         }
       })
 
       it('無効な文字列は none を返す', () => {
-        expect(O.isNone(parseNumber('abc'))).toBe(true)
-        expect(O.isNone(parseNumber(''))).toBe(true)
+        expect(Option.isNone(parseNumber('abc'))).toBe(true)
+        expect(Option.isNone(parseNumber(''))).toBe(true)
       })
     })
 
     describe('safeHead', () => {
       it('配列の最初の要素を返す', () => {
         const result = safeHead([1, 2, 3])
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(1)
         }
       })
 
       it('空配列は none を返す', () => {
-        expect(O.isNone(safeHead([]))).toBe(true)
+        expect(Option.isNone(safeHead([]))).toBe(true)
       })
     })
 
     describe('safeLast', () => {
       it('配列の最後の要素を返す', () => {
         const result = safeLast([1, 2, 3])
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(3)
         }
       })
 
       it('空配列は none を返す', () => {
-        expect(O.isNone(safeLast([]))).toBe(true)
+        expect(Option.isNone(safeLast([]))).toBe(true)
       })
     })
 
     describe('safeGet', () => {
       it('有効なインデックスの要素を返す', () => {
         const result = safeGet([1, 2, 3], 1)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(2)
         }
       })
 
       it('無効なインデックスは none を返す', () => {
-        expect(O.isNone(safeGet([1, 2, 3], 10))).toBe(true)
-        expect(O.isNone(safeGet([1, 2, 3], -1))).toBe(true)
+        expect(Option.isNone(safeGet([1, 2, 3], 10))).toBe(true)
+        expect(Option.isNone(safeGet([1, 2, 3], -1))).toBe(true)
       })
     })
   })
@@ -123,60 +123,60 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
     describe('extractName', () => {
       it('番組名を抽出する', () => {
         const result = extractName('Breaking Bad (2008-2013)')
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe('Breaking Bad')
         }
       })
 
       it('括弧がない場合は none を返す', () => {
-        expect(O.isNone(extractName('Breaking Bad'))).toBe(true)
+        expect(Option.isNone(extractName('Breaking Bad'))).toBe(true)
       })
 
       it('括弧から始まる場合は none を返す', () => {
-        expect(O.isNone(extractName('(2008-2013)'))).toBe(true)
+        expect(Option.isNone(extractName('(2008-2013)'))).toBe(true)
       })
     })
 
     describe('extractYearStart', () => {
       it('開始年を抽出する', () => {
         const result = extractYearStart('Breaking Bad (2008-2013)')
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(2008)
         }
       })
 
       it('ダッシュがない場合は none を返す', () => {
-        expect(O.isNone(extractYearStart('Chernobyl (2019)'))).toBe(true)
+        expect(Option.isNone(extractYearStart('Chernobyl (2019)'))).toBe(true)
       })
     })
 
     describe('extractYearEnd', () => {
       it('終了年を抽出する', () => {
         const result = extractYearEnd('Breaking Bad (2008-2013)')
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(2013)
         }
       })
 
       it('ダッシュがない場合は none を返す', () => {
-        expect(O.isNone(extractYearEnd('Chernobyl (2019)'))).toBe(true)
+        expect(Option.isNone(extractYearEnd('Chernobyl (2019)'))).toBe(true)
       })
     })
 
     describe('extractSingleYear', () => {
       it('単年を抽出する', () => {
         const result = extractSingleYear('Chernobyl (2019)')
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(2019)
         }
       })
 
       it('ダッシュがある場合は none を返す', () => {
-        expect(O.isNone(extractSingleYear('Breaking Bad (2008-2013)'))).toBe(
+        expect(Option.isNone(extractSingleYear('Breaking Bad (2008-2013)'))).toBe(
           true
         )
       })
@@ -185,24 +185,24 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
     describe('parseShow', () => {
       it('範囲形式の番組をパースする', () => {
         const result = parseShow('Breaking Bad (2008-2013)')
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toEqual(createTvShow('Breaking Bad', 2008, 2013))
         }
       })
 
       it('単年形式の番組をパースする', () => {
         const result = parseShow('Chernobyl (2019)')
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toEqual(createTvShow('Chernobyl', 2019, 2019))
         }
       })
 
       it('無効な形式は none を返す', () => {
-        expect(O.isNone(parseShow('Invalid'))).toBe(true)
-        expect(O.isNone(parseShow('The Wire 2002-2008'))).toBe(true)
-        expect(O.isNone(parseShow('(2008-2013)'))).toBe(true)
+        expect(Option.isNone(parseShow('Invalid'))).toBe(true)
+        expect(Option.isNone(parseShow('The Wire 2002-2008'))).toBe(true)
+        expect(Option.isNone(parseShow('(2008-2013)'))).toBe(true)
       })
     })
   })
@@ -210,60 +210,60 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
   describe('6.3 Option の主要操作', () => {
     describe('mapOption', () => {
       it('some の値を変換する', () => {
-        const result = mapOption(O.some(5), (x) => x * 2)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        const result = mapOption(Option.some(5), (x) => x * 2)
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(10)
         }
       })
 
       it('none はそのまま none を返す', () => {
-        expect(O.isNone(mapOption(O.none, (x: number) => x * 2))).toBe(true)
+        expect(Option.isNone(mapOption(Option.none(), (x: number) => x * 2))).toBe(true)
       })
     })
 
     describe('flatMapOption', () => {
       it('some に Option を返す関数を適用する', () => {
-        const result = flatMapOption(O.some(10), (x) => safeDivide(x, 2))
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        const result = flatMapOption(Option.some(10), (x) => safeDivide(x, 2))
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(5)
         }
       })
 
       it('関数が none を返すと全体が none になる', () => {
-        const result = flatMapOption(O.some(10), (x) => safeDivide(x, 0))
-        expect(O.isNone(result)).toBe(true)
+        const result = flatMapOption(Option.some(10), (x) => safeDivide(x, 0))
+        expect(Option.isNone(result)).toBe(true)
       })
     })
 
     describe('filterOption', () => {
       it('条件を満たす場合は some を返す', () => {
-        const result = filterOption(O.some(5), (x) => x > 3)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        const result = filterOption(Option.some(5), (x) => x > 3)
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(5)
         }
       })
 
       it('条件を満たさない場合は none を返す', () => {
-        expect(O.isNone(filterOption(O.some(5), (x) => x > 10))).toBe(true)
+        expect(Option.isNone(filterOption(Option.some(5), (x) => x > 10))).toBe(true)
       })
     })
 
     describe('orElseOption', () => {
       it('some の場合はそのまま返す', () => {
-        const result = orElseOption(O.some(5), () => O.some(10))
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        const result = orElseOption(Option.some(5), () => Option.some(10))
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(5)
         }
       })
 
       it('none の場合は代替を返す', () => {
-        const result = orElseOption(O.none, () => O.some(10))
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        const result = orElseOption(Option.none(), () => Option.some(10))
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(10)
         }
       })
@@ -271,11 +271,11 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
 
     describe('getOrElseOption', () => {
       it('some の場合はその値を返す', () => {
-        expect(getOrElseOption(O.some(5), () => 0)).toBe(5)
+        expect(getOrElseOption(Option.some(5), () => 0)).toBe(5)
       })
 
       it('none の場合はデフォルト値を返す', () => {
-        expect(getOrElseOption(O.none, () => 0)).toBe(0)
+        expect(getOrElseOption(Option.none(), () => 0)).toBe(0)
       })
     })
   })
@@ -304,8 +304,8 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
           'Breaking Bad (2008-2013)',
           'Mad Men (2007-2015)',
         ])
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toHaveLength(2)
         }
       })
@@ -315,7 +315,7 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
           'Breaking Bad (2008-2013)',
           'Invalid',
         ])
-        expect(O.isNone(result)).toBe(true)
+        expect(Option.isNone(result)).toBe(true)
       })
     })
   })
@@ -324,28 +324,28 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
     describe('findFirst', () => {
       it('条件に合う最初の要素を返す', () => {
         const result = findFirst([1, 2, 3, 4, 5], (x) => x > 3)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(4)
         }
       })
 
       it('見つからない場合は none を返す', () => {
-        expect(O.isNone(findFirst([1, 2, 3], (x) => x > 10))).toBe(true)
+        expect(Option.isNone(findFirst([1, 2, 3], (x) => x > 10))).toBe(true)
       })
     })
 
     describe('findLast', () => {
       it('条件に合う最後の要素を返す', () => {
         const result = findLast([1, 2, 3, 4, 5], (x) => x > 3)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(5)
         }
       })
 
       it('見つからない場合は none を返す', () => {
-        expect(O.isNone(findLast([1, 2, 3], (x) => x > 10))).toBe(true)
+        expect(Option.isNone(findLast([1, 2, 3], (x) => x > 10))).toBe(true)
       })
     })
   })
@@ -353,29 +353,29 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
   describe('6.6 forall と exists', () => {
     describe('forallOption', () => {
       it('some で条件を満たす場合は true', () => {
-        expect(forallOption(O.some(5), (x) => x < 10)).toBe(true)
+        expect(forallOption(Option.some(5), (x) => x < 10)).toBe(true)
       })
 
       it('some で条件を満たさない場合は false', () => {
-        expect(forallOption(O.some(15), (x) => x < 10)).toBe(false)
+        expect(forallOption(Option.some(15), (x) => x < 10)).toBe(false)
       })
 
       it('none の場合は true（全称命題）', () => {
-        expect(forallOption(O.none, (x: number) => x < 10)).toBe(true)
+        expect(forallOption(Option.none(), (x: number) => x < 10)).toBe(true)
       })
     })
 
     describe('existsOption', () => {
       it('some で条件を満たす場合は true', () => {
-        expect(existsOption(O.some(5), (x) => x < 10)).toBe(true)
+        expect(existsOption(Option.some(5), (x) => x < 10)).toBe(true)
       })
 
       it('some で条件を満たさない場合は false', () => {
-        expect(existsOption(O.some(15), (x) => x < 10)).toBe(false)
+        expect(existsOption(Option.some(15), (x) => x < 10)).toBe(false)
       })
 
       it('none の場合は false（存在命題）', () => {
-        expect(existsOption(O.none, (x: number) => x < 10)).toBe(false)
+        expect(existsOption(Option.none(), (x: number) => x < 10)).toBe(false)
       })
     })
   })
@@ -383,43 +383,43 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
   describe('6.7 Option のユーティリティ', () => {
     describe('toArray', () => {
       it('some を配列に変換する', () => {
-        expect(toArray(O.some(5))).toEqual([5])
+        expect(toArray(Option.some(5))).toEqual([5])
       })
 
       it('none を空配列に変換する', () => {
-        expect(toArray(O.none)).toEqual([])
+        expect(toArray(Option.none())).toEqual([])
       })
     })
 
     describe('fromNullable', () => {
       it('値を some に変換する', () => {
         const result = fromNullable(5)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(5)
         }
       })
 
       it('null を none に変換する', () => {
-        expect(O.isNone(fromNullable(null))).toBe(true)
+        expect(Option.isNone(fromNullable(null))).toBe(true)
       })
 
       it('undefined を none に変換する', () => {
-        expect(O.isNone(fromNullable(undefined))).toBe(true)
+        expect(Option.isNone(fromNullable(undefined))).toBe(true)
       })
     })
 
     describe('fromPredicate', () => {
       it('条件を満たす場合は some を返す', () => {
         const result = fromPredicate(5, (x) => x > 0)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(5)
         }
       })
 
       it('条件を満たさない場合は none を返す', () => {
-        expect(O.isNone(fromPredicate(-5, (x) => x > 0))).toBe(true)
+        expect(Option.isNone(fromPredicate(-5, (x) => x > 0))).toBe(true)
       })
     })
   })
@@ -428,15 +428,15 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
     describe('addStrings', () => {
       it('両方が有効な場合は合計を返す', () => {
         const result = addStrings('10', '20')
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(30)
         }
       })
 
       it('一方が無効な場合は none を返す', () => {
-        expect(O.isNone(addStrings('10', 'abc'))).toBe(true)
-        expect(O.isNone(addStrings('xyz', '20'))).toBe(true)
+        expect(Option.isNone(addStrings('10', 'abc'))).toBe(true)
+        expect(Option.isNone(addStrings('xyz', '20'))).toBe(true)
       })
     })
   })
@@ -445,43 +445,43 @@ describe('第6章: Option 型による安全なエラーハンドリング', () 
     describe('traverseArray', () => {
       it('全て成功すると some を返す', () => {
         const result = traverseArray(['1', '2', '3'], parseNumber)
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toEqual([1, 2, 3])
         }
       })
 
       it('一つでも失敗すると none を返す', () => {
         const result = traverseArray(['1', 'abc', '3'], parseNumber)
-        expect(O.isNone(result)).toBe(true)
+        expect(Option.isNone(result)).toBe(true)
       })
     })
 
     describe('safeMax', () => {
       it('最大値を返す', () => {
         const result = safeMax([1, 5, 3])
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(5)
         }
       })
 
       it('空配列は none を返す', () => {
-        expect(O.isNone(safeMax([]))).toBe(true)
+        expect(Option.isNone(safeMax([]))).toBe(true)
       })
     })
 
     describe('safeMin', () => {
       it('最小値を返す', () => {
         const result = safeMin([1, 5, 3])
-        expect(O.isSome(result)).toBe(true)
-        if (O.isSome(result)) {
+        expect(Option.isSome(result)).toBe(true)
+        if (Option.isSome(result)) {
           expect(result.value).toBe(1)
         }
       })
 
       it('空配列は none を返す', () => {
-        expect(O.isNone(safeMin([]))).toBe(true)
+        expect(Option.isNone(safeMin([]))).toBe(true)
       })
     })
   })
