@@ -266,7 +266,7 @@ grokkingfp-excersice/
 | Elixir | OTP | StreamData |
 | Rust | tokio | proptest |
 | Python | returns | Hypothesis |
-| TypeScript | fp-ts | fast-check |
+| TypeScript | Effect | fast-check |
 | Ruby | dry-rb | RSpec |
 
 #### 主要概念の言語別対応
@@ -328,7 +328,7 @@ grokkingfp-excersice/
 
 ### TypeScript
 - [TypeScript 公式ドキュメント](https://www.typescriptlang.org/docs/)
-- [fp-ts](https://gcanti.github.io/fp-ts/)
+- [Effect](https://effect.website/)
 
 ### Ruby
 - [Ruby 公式ドキュメント](https://docs.ruby-lang.org/ja/)

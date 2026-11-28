@@ -88,7 +88,7 @@ Python 3.11+ と returns ライブラリを使った関数型プログラミン�
 
 ### TypeScript 版
 
-TypeScript 5.x と fp-ts を使った関数型プログラミングの実装例です。
+TypeScript 5.x と Effect を使った関数型プログラミングの実装例です。
 
 - [TypeScript 解説](typescript/index.md)
 
@@ -145,7 +145,7 @@ Ruby 3.x と dry-rb を使った関数型プログラミングの実装例です
 - [returns](https://returns.readthedocs.io/)
 - [Hypothesis](https://hypothesis.readthedocs.io/)
 - [TypeScript 公式ドキュメント](https://www.typescriptlang.org/docs/)
-- [fp-ts](https://gcanti.github.io/fp-ts/)
+- [Effect](https://effect.website/)
 - [fast-check](https://fast-check.dev/)
 - [Ruby 公式ドキュメント](https://docs.ruby-lang.org/ja/)
 - [dry-rb](https://dry-rb.org/)

@@ -1,6 +1,6 @@
 # Part II: 関数型スタイルのプログラミング
 
-本章では、関数型プログラミングの核心となるテクニックを学びます。イミュータブルなデータ操作、高階関数、そして `chain`（flatMap）による複雑なデータ変換を習得します。
+本章では、関数型プログラミングの核心となるテクニックを学びます。イミュータブルなデータ操作、高階関数、そして `flatMap` による複雑なデータ変換を習得します。コード例では [Effect](https://effect.website/) v4 を使います。
 
 ---
 
@@ -33,7 +33,7 @@ rectangle "イミュータブル（不変）" as immut {
 @enduml
 ```
 
-TypeScript では `readonly` 修飾子と fp-ts の `ReadonlyArray` モジュールを使ってイミュータブルなデータを扱います。
+TypeScript では `readonly` 修飾子と Effect の [`Array` モジュール](https://effect.website/docs/v4/api/effect/Array) を使ってイミュータブルなデータを扱います。
 
 ### 3.2 配列の基本操作
 
@@ -57,11 +57,17 @@ const appleBookMango = appended(appleBook, 'Mango')
 #### slice - リストの切り出し
 
 ```typescript
+const firstN = <T>(lst: readonly T[], n: number): readonly T[] =>
+  lst.slice(0, n)
+
 const firstTwo = <T>(lst: readonly T[]): readonly T[] =>
-  lst.slice(0, 2)
+  firstN(lst, 2)
+
+const lastN = <T>(lst: readonly T[], n: number): readonly T[] =>
+  lst.length < n ? [...lst] : lst.slice(-n)
 
 const lastTwo = <T>(lst: readonly T[]): readonly T[] =>
-  lst.slice(Math.max(0, lst.length - 2))
+  lastN(lst, 2)
 
 // firstTwo(['a', 'b', 'c']) === ['a', 'b']
 // lastTwo(['a', 'b', 'c']) === ['b', 'c']
@@ -95,9 +101,9 @@ end note
 ```typescript
 // 最初の2要素を末尾に移動
 const moveFirstTwoToEnd = <T>(lst: readonly T[]): readonly T[] => {
-  const firstTwo = lst.slice(0, 2)
-  const withoutFirstTwo = lst.slice(2)
-  return [...withoutFirstTwo, ...firstTwo]
+  const first = lst.slice(0, 2)
+  const rest = lst.slice(2)
+  return [...rest, ...first]
 }
 
 // moveFirstTwoToEnd(['a', 'b', 'c']) === ['c', 'a', 'b']
@@ -105,9 +111,7 @@ const moveFirstTwoToEnd = <T>(lst: readonly T[]): readonly T[] => {
 // 最後の要素の前に挿入
 const insertBeforeLast = <T>(lst: readonly T[], element: T): readonly T[] => {
   if (lst.length === 0) return [element]
-  const last = lst.slice(lst.length - 1)
-  const withoutLast = lst.slice(0, lst.length - 1)
-  return [...withoutLast, element, ...last]
+  return [...lst.slice(0, -1), element, ...lst.slice(-1)]
 }
 
 // insertBeforeLast(['a', 'b'], 'c') === ['a', 'c', 'b']
@@ -182,28 +186,27 @@ const p2 = withX(p1, 10)
 // p2.y === 2
 ```
 
-### 3.6 fp-ts を使ったイミュータブル操作
+### 3.6 Effect を使ったイミュータブル操作
 
-fp-ts の `ReadonlyArray` モジュールを使うと、より型安全にイミュータブル操作ができます。
+Effect の `Array` モジュール（本書では `Arr` という別名でインポートします）を使うと、`pipe` と組み合わせてイミュータブル操作を記述できます。これらの関数は引数の配列を変更せず、新しい配列を返します。戻り値の型を `readonly T[]` にすることで、呼び出し側でも変更できないことを型で表現します。
 
 ```typescript
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
+import { Array as Arr, pipe } from 'effect'
 
 // append - 要素を追加
-const appendWithFpts = <T>(lst: readonly T[], element: T): readonly T[] =>
-  pipe(lst, RA.append(element))
+const appendWithEffect = <T>(lst: readonly T[], element: T): readonly T[] =>
+  pipe(lst, Arr.append(element))
 
 // prepend - 先頭に追加
-const prependWithFpts = <T>(lst: readonly T[], element: T): readonly T[] =>
-  pipe(lst, RA.prepend(element))
+const prependWithEffect = <T>(lst: readonly T[], element: T): readonly T[] =>
+  pipe(lst, Arr.prepend(element))
 
-// concat - 連結
-const concatWithFpts = <T>(
+// appendAll - 連結
+const concatWithEffect = <T>(
   lst1: readonly T[],
   lst2: readonly T[]
 ): readonly T[] =>
-  pipe(lst1, RA.concat(lst2))
+  pipe(lst1, Arr.appendAll(lst2))
 ```
 
 ---
@@ -243,15 +246,19 @@ rectangle "高階関数" {
 
 #### sortBy - ソート基準を関数で指定
 
-fp-ts の `Ord` を使って型安全にソートできます。
+Effect の [`Order`](https://effect.website/docs/v4/behaviour/order) を使って型安全にソートできます。`Order<A>` は 2 つの `A` の大小関係を表す値です。
+
+- `Order.Number`: 数値を昇順に比較する `Order`
+- `Order.mapInput(order, f)`: 値を `f` で変換してから `order` で比較する `Order` を作る
+- `Order.flip(order)`: 順序を逆にする（降順にする）
+- `Arr.sort(order)`: 指定した `Order` で並べ替えた新しい配列を返す
+
+複数の基準を順に適用したい場合は、`Arr.sortBy(order1, order2)` を使います。
 
 ```typescript
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
-import * as Ord from 'fp-ts/Ord'
-import * as N from 'fp-ts/number'
+import { Array as Arr, Order, pipe } from 'effect'
 
-const score = (word: string): number => word.replaceAll('a', '').length
+const score = (word: string): number => word.replace(/a/gi, '').length
 
 // 任意のスコア関数でソート（降順）
 const rankedWords = (
@@ -260,7 +267,7 @@ const rankedWords = (
 ): readonly string[] =>
   pipe(
     words,
-    RA.sortBy([Ord.reverse(Ord.contramap(wordScore)(N.Ord))])
+    Arr.sort(Order.flip(Order.mapInput(Order.Number, wordScore)))
   )
 
 const words = ['rust', 'java']
@@ -273,7 +280,7 @@ const sortedWords = rankedWords(words, score)
 @startuml
 !theme plain
 
-rectangle "sortBy の動作" {
+rectangle "rankedWords の動作" {
   card "['rust', 'java']" as input
   card "score('rust') = 4\nscore('java') = 2" as scores
   card "['rust', 'java']" as output
@@ -291,7 +298,7 @@ rectangle "sortBy の動作" {
 const getLengths = (words: readonly string[]): readonly number[] =>
   pipe(
     words,
-    RA.map((w) => w.length)
+    Arr.map((word) => word.length)
   )
 
 // getLengths(['scala', 'rust', 'ada']) === [5, 4, 3]
@@ -299,7 +306,7 @@ const getLengths = (words: readonly string[]): readonly number[] =>
 const doubleAll = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.map((n) => n * 2)
+    Arr.map((n) => n * 2)
   )
 
 // doubleAll([5, 1, 2, 4, 0]) === [10, 2, 4, 8, 0]
@@ -327,7 +334,7 @@ rectangle "map の動作" {
 const filterOdd = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.filter((n) => n % 2 === 1)
+    Arr.filter((n) => n % 2 === 1)
   )
 
 // filterOdd([5, 1, 2, 4, 0]) === [5, 1]
@@ -338,7 +345,7 @@ const filterLargerThan = (
 ): readonly number[] =>
   pipe(
     numbers,
-    RA.filter((n) => n > threshold)
+    Arr.filter((n) => n > threshold)
   )
 
 // filterLargerThan([5, 1, 2, 4, 0], 4) === [5]
@@ -350,18 +357,18 @@ const filterLargerThan = (
 const sumAll = (numbers: readonly number[]): number =>
   pipe(
     numbers,
-    RA.reduce(0, (acc, n) => acc + n)
+    Arr.reduce(0, (acc, n) => acc + n)
   )
 
 // sumAll([5, 1, 2, 4, 100]) === 112
 
-const findMax = (numbers: readonly number[]): number | undefined =>
-  pipe(
+const findMax = (numbers: readonly number[]): number | undefined => {
+  if (numbers.length === 0) return undefined
+  return pipe(
     numbers,
-    RA.reduce(undefined as number | undefined, (max, n) =>
-      max === undefined || n > max ? n : max
-    )
+    Arr.reduce(numbers[0], (max, n) => (n > max ? n : max))
   )
+}
 
 // findMax([5, 1, 2, 4, 15]) === 15
 ```
@@ -409,7 +416,7 @@ const languages = [java, scala]
 const getNames = (langs: readonly ProgrammingLanguage[]): readonly string[] =>
   pipe(
     langs,
-    RA.map((lang) => lang.name)
+    Arr.map((l) => l.name)
   )
 
 // getNames(languages) === ['Java', 'Scala']
@@ -421,7 +428,7 @@ const filterYoungLanguages = (
 ): readonly ProgrammingLanguage[] =>
   pipe(
     langs,
-    RA.filter((lang) => lang.year > afterYear)
+    Arr.filter((l) => l.year > afterYear)
   )
 
 // filterYoungLanguages(languages, 2000) === [scala]
@@ -435,10 +442,10 @@ const filterYoungLanguages = (
 const largerThan = (n: number): ((i: number) => boolean) => (i) => i > n
 
 // 使用例
-pipe([5, 1, 2, 4, 0], RA.filter(largerThan(4)))
+pipe([5, 1, 2, 4, 0], Arr.filter(largerThan(4)))
 // => [5]
 
-pipe([5, 1, 2, 4, 0], RA.filter(largerThan(1)))
+pipe([5, 1, 2, 4, 0], Arr.filter(largerThan(1)))
 // => [5, 2, 4]
 ```
 
@@ -480,7 +487,7 @@ isLargerThan4(5)  // => true
 isLargerThan4(3)  // => false
 
 // filter に直接渡す
-pipe([5, 1, 2, 4, 0], RA.filter(largerThan(4)))
+pipe([5, 1, 2, 4, 0], Arr.filter(largerThan(4)))
 // => [5]
 ```
 
@@ -517,9 +524,11 @@ end note
 複数のスコアリングロジックを組み合わせる例です。
 
 ```typescript
-const score = (word: string): number => word.replaceAll('a', '').length
+const score = (word: string): number => word.replace(/a/gi, '').length
 const bonus = (word: string): number => (word.includes('c') ? 5 : 0)
 const penalty = (word: string): number => (word.includes('s') ? 7 : 0)
+const wordScoreWithBonusAndPenalty = (word: string): number =>
+  score(word) + bonus(word) - penalty(word)
 
 // カリー化された高スコア単語フィルタ
 const highScoringWordsWithThreshold =
@@ -528,7 +537,7 @@ const highScoringWordsWithThreshold =
   (words: readonly string[]): readonly string[] =>
     pipe(
       words,
-      RA.filter((word) => wordScoreFn(word) > higherThan)
+      Arr.filter((word) => wordScoreFn(word) > higherThan)
     )
 
 const words = ['ada', 'haskell', 'scala', 'java', 'rust']
@@ -543,7 +552,7 @@ scorer(0)(words)
 
 ---
 
-## 第5章: chain（flatMap）とネスト構造
+## 第5章: flatMap とネスト構造
 
 ### 5.1 flatten と flatMap
 
@@ -552,8 +561,7 @@ scorer(0)(words)
 #### flatten - ネストしたリストを平坦化
 
 ```typescript
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
+import { Array as Arr, pipe } from 'effect'
 
 interface Book {
   readonly title: string
@@ -566,11 +574,11 @@ const books: readonly Book[] = [
 ]
 
 // map だけだとネストする
-const authorLists = pipe(books, RA.map((book) => book.authors))
+const authorLists = pipe(books, Arr.map((book) => book.authors))
 // [['Chiusano', 'Bjarnason'], ['Tolkien']]
 
 // flatten で平坦化
-const authors = pipe(authorLists, RA.flatten)
+const authors = pipe(authorLists, Arr.flatten)
 // ['Chiusano', 'Bjarnason', 'Tolkien']
 ```
 
@@ -590,41 +598,51 @@ rectangle "flatten の動作" {
 @enduml
 ```
 
-#### chain = map + flatten
+#### flatMap = map + flatten
 
-fp-ts では `flatMap` は `chain` という名前で提供されています。
+Effect では、この操作は Scala と同じ `flatMap` という名前で提供されています。`Array` だけでなく `Option` などでも同じ名前を使います。
 
 ```typescript
 // map して flatten
 const authors1 = pipe(
   books,
-  RA.map((book) => book.authors),
-  RA.flatten
+  Arr.map((book) => book.authors),
+  Arr.flatten
 )
 
-// chain で同じことを1行で
+// flatMap で同じことを1ステップで
 const authors2 = pipe(
   books,
-  RA.chain((book) => book.authors)
+  Arr.flatMap((book) => book.authors)
 )
 
-// authors1 === authors2
+// authors1 と authors2 は同じ内容
 // ['Chiusano', 'Bjarnason', 'Tolkien']
 ```
 
-### 5.2 chain によるリストサイズの変化
+ソースファイルでは、本の一覧から著者を取り出す処理を `getAllAuthors` として定義しています。
+
+```typescript
+const getAllAuthors = (books: readonly Book[]): readonly string[] =>
+  pipe(
+    books,
+    Arr.flatMap((book) => book.authors)
+  )
+```
+
+### 5.2 flatMap によるリストサイズの変化
 
 ```typescript
 // 要素数が増える
-pipe([1, 2, 3], RA.chain((i) => [i, i + 10]))
+pipe([1, 2, 3], Arr.flatMap((i) => [i, i + 10]))
 // [1, 11, 2, 12, 3, 13] - 6要素
 
 // 要素数が同じ
-pipe([1, 2, 3], RA.chain((i) => [i * 2]))
+pipe([1, 2, 3], Arr.flatMap((i) => [i * 2]))
 // [2, 4, 6] - 3要素
 
 // 要素数が減る（フィルタリング効果）
-pipe([1, 2, 3], RA.chain((i) => (i % 2 === 0 ? [i] : [])))
+pipe([1, 2, 3], Arr.flatMap((i) => (i % 2 === 0 ? [i] : [])))
 // [2] - 1要素
 ```
 
@@ -632,7 +650,7 @@ pipe([1, 2, 3], RA.chain((i) => (i % 2 === 0 ? [i] : [])))
 @startuml
 !theme plain
 
-rectangle "chain とサイズの変化" {
+rectangle "flatMap とサイズの変化" {
   rectangle "増加" as inc {
     card "[1, 2, 3]" as i1
     card "i => [i, i+10]" as f1
@@ -653,9 +671,9 @@ rectangle "chain とサイズの変化" {
 @enduml
 ```
 
-### 5.3 ネストした chain
+### 5.3 ネストした flatMap
 
-複数のリストを組み合わせる場合、chain をネストします。
+複数のリストを組み合わせる場合、`flatMap` をネストします。
 
 ```typescript
 interface Book {
@@ -667,11 +685,13 @@ interface Movie {
   readonly title: string
 }
 
+const createMovie = (title: string): Movie => ({ title })
+
 const bookAdaptations = (author: string): readonly Movie[] => {
   if (author === 'Tolkien') {
     return [
-      { title: 'An Unexpected Journey' },
-      { title: 'The Desolation of Smaug' },
+      createMovie('An Unexpected Journey'),
+      createMovie('The Desolation of Smaug'),
     ]
   }
   return []
@@ -682,24 +702,27 @@ const books: readonly Book[] = [
   { title: 'The Hobbit', authors: ['Tolkien'] },
 ]
 
-// ネストした chain
-const recommendations = pipe(
-  books,
-  RA.chain((book) =>
-    pipe(
-      book.authors,
-      RA.chain((author) =>
-        pipe(
-          bookAdaptations(author),
-          RA.map(
-            (movie) =>
-              `You may like ${movie.title}, because you liked ${author}'s ${book.title}`
+// ネストした flatMap
+const recommendationFeed = (books: readonly Book[]): readonly string[] =>
+  pipe(
+    books,
+    Arr.flatMap((book) =>
+      pipe(
+        book.authors,
+        Arr.flatMap((author) =>
+          pipe(
+            bookAdaptations(author),
+            Arr.map(
+              (movie) =>
+                `You may like ${movie.title}, because you liked ${author}'s ${book.title}`
+            )
           )
         )
       )
     )
   )
-)
+
+const recommendations = recommendationFeed(books)
 
 // 結果:
 // [
@@ -712,20 +735,20 @@ const recommendations = pipe(
 @startuml
 !theme plain
 
-rectangle "ネストした chain のフロー" {
+rectangle "ネストした flatMap のフロー" {
   card "books" as books
   card "book.authors" as authors
   card "bookAdaptations(author)" as movies
   card "recommendation string" as result
 
-  books --> authors : chain
-  authors --> movies : chain
+  books --> authors : flatMap
+  authors --> movies : flatMap
   movies --> result : map
 }
 
 note bottom
   最後だけ map
-  途中は chain
+  途中は flatMap
 end note
 
 @enduml
@@ -750,10 +773,10 @@ const generatePoints = (
 ): readonly Point[] =>
   pipe(
     xs,
-    RA.chain((x) =>
+    Arr.flatMap((x) =>
       pipe(
         ys,
-        RA.map((y) => createPoint(x, y))
+        Arr.map((y) => createPoint(x, y))
       )
     )
   )
@@ -769,47 +792,51 @@ generatePoints([1, 2], [-2, 7])
 
 **ソースファイル**: `app/typescript/src/ch05_flatmap.ts`
 
-fp-ts の `Option` 型と組み合わせることで、安全なデータ変換ができます。
+Effect の [`Option` 型](https://effect.website/docs/v4/data-types/option) と組み合わせることで、安全なデータ変換ができます。`None` は値ではなく関数呼び出し `Option.none()` で作る点に注意してください。
 
 ```typescript
-import * as O from 'fp-ts/Option'
+import { Array as Arr, Option, pipe } from 'effect'
 
 // Option のリストから Some の値だけを取り出す
-const compactOptions = <T>(options: readonly O.Option<T>[]): readonly T[] =>
-  pipe(options, RA.compact)
+const compactOptions = <T>(options: readonly Option.Option<T>[]): readonly T[] =>
+  Arr.getSomes(options)
 
-compactOptions([O.some(1), O.none, O.some(2), O.none, O.some(3)])
+compactOptions([Option.some(1), Option.none(), Option.some(2), Option.none(), Option.some(3)])
 // [1, 2, 3]
 
-// filterMap - map と filter を同時に
+// map してから getSomes - 変換と絞り込みを組み合わせる
 const filterMapExample = <T, U>(
-  func: (item: T) => O.Option<U>,
+  func: (item: T) => Option.Option<U>,
   lst: readonly T[]
 ): readonly U[] =>
-  pipe(lst, RA.filterMap(func))
+  pipe(lst, Arr.map((item) => func(item)), Arr.getSomes)
 
 filterMapExample(
-  (s: string) => (s.length > 2 ? O.some(s.toUpperCase()) : O.none),
+  (s: string) => (s.length > 2 ? Option.some(s.toUpperCase()) : Option.none()),
   ['a', 'abc', 'de', 'xyz']
 )
 // ['ABC', 'XYZ']
 ```
 
+なお、Effect v4 にも `Arr.filterMap` がありますが、渡す関数は `Option` ではなく [`Result` 型](https://effect.website/docs/v4/data-types/result) を返します。成功（`Result.succeed`）の値だけが残り、失敗（`Result.failVoid` など）は取り除かれます。そのため、`Option` を返す関数には上記のように `Arr.map` と `Arr.getSomes` を組み合わせます。
+
 ### 5.6 traverse - 効果の反転
 
 **ソースファイル**: `app/typescript/src/ch05_flatmap.ts`
 
-`traverse` は、リストの各要素に `Option` を返す関数を適用し、全てが `Some` なら `Some<配列>` を返し、一つでも `None` なら `None` を返します。
+`traverse` は、リストの各要素に `Option` を返す関数を適用し、全てが `Some` なら `Some<配列>` を返し、一つでも `None` なら `None` を返す操作です。ここでは、各要素を `map` で `Option` に変換し、`Option.all` でまとめて実現します。`Option.all` は `Option` の配列を「配列の `Option`」に反転させます。
 
 ```typescript
-const traverseOption = <T, U>(
-  func: (item: T) => O.Option<U>,
-  lst: readonly T[]
-): O.Option<readonly U[]> =>
-  pipe(lst, RA.traverse(O.Applicative)(func))
+import { Option } from 'effect'
 
-const safeDivide = (n: number): O.Option<number> =>
-  n === 0 ? O.none : O.some(10 / n)
+const traverseOption = <T, U>(
+  func: (item: T) => Option.Option<U>,
+  lst: readonly T[]
+): Option.Option<readonly U[]> =>
+  Option.all(lst.map((item) => func(item)))
+
+const safeDivide = (n: number): Option.Option<number> =>
+  n === 0 ? Option.none() : Option.some(10 / n)
 
 traverseOption(safeDivide, [1, 2, 5])
 // some([10, 5, 2])
@@ -818,11 +845,28 @@ traverseOption(safeDivide, [1, 0, 5])
 // none - 0で割る要素があるため全体が失敗
 ```
 
+この実装では、`lst.map` が先に全要素へ `func` を適用してから、`Option.all` が結果をまとめます。
+
+`Option.all` は、個数が決まった複数の `Option` の合成にも使えます。
+
+```typescript
+const combineOptions = <T>(
+  ...options: readonly Option.Option<T>[]
+): Option.Option<readonly T[]> =>
+  Option.all(options)
+
+combineOptions(Option.some(1), Option.some(2), Option.some(3))
+// some([1, 2, 3])
+
+combineOptions(Option.some(1), Option.none(), Option.some(3))
+// none
+```
+
 ### 5.7 円内の点の判定
 
 **ソースファイル**: `app/typescript/src/ch05_flatmap.ts`
 
-chain でフィルタリングも行う例です。
+`flatMap` と組み合わせて、円内の点を判定する例です。
 
 ```typescript
 interface Point {
@@ -846,10 +890,10 @@ const allCombinations = (
 ): readonly string[] =>
   pipe(
     radiuses,
-    RA.chain((r) =>
+    Arr.flatMap((r) =>
       pipe(
         points,
-        RA.map(
+        Arr.map(
           (point) =>
             `Point(${point.x},${point.y}) is within a radius of ${r}: ${isInside(point, r)}`
         )
@@ -866,7 +910,7 @@ const allCombinations = (
 // ]
 ```
 
-#### chain によるフィルタリング
+#### flatMap の中でのフィルタリング
 
 ```typescript
 // 円内の点のみを抽出
@@ -876,13 +920,11 @@ const insidePoints = (
 ): readonly string[] =>
   pipe(
     radiuses,
-    RA.chain((r) =>
+    Arr.flatMap((r) =>
       pipe(
         points,
-        RA.filter((point) => isInside(point, r)),
-        RA.map(
-          (point) => `Point(${point.x},${point.y}) is within a radius of ${r}`
-        )
+        Arr.filter((point) => isInside(point, r)),
+        Arr.map((point) => `Point(${point.x},${point.y}) is within a radius of ${r}`)
       )
     )
   )
@@ -896,15 +938,15 @@ const insidePoints = (
 
 rectangle "フィルタリングの3つの方法" {
   rectangle "1. filter を使う" as m1 {
-    card "RA.filter((p) => isInside(p, r))"
+    card "Arr.filter((p) => isInside(p, r))"
   }
 
-  rectangle "2. chain でフィルタ" as m2 {
-    card "RA.chain((p) => isInside(p, r) ? [p] : [])"
+  rectangle "2. flatMap でフィルタ" as m2 {
+    card "Arr.flatMap((p) => isInside(p, r) ? [p] : [])"
   }
 
   rectangle "3. filterMap を使う" as m3 {
-    card "RA.filterMap((p) =>\n  isInside(p, r) ? O.some(p) : O.none)"
+    card "Arr.filterMap((p) =>\n  isInside(p, r) ? Result.succeed(p) : Result.failVoid)"
   }
 }
 
@@ -925,7 +967,7 @@ rectangle "Part II: 関数型スタイルのプログラミング" {
   rectangle "第3章" as ch3 {
     card "イミュータブルデータ"
     card "slice / spread"
-    card "ReadonlyArray"
+    card "Effect の Array"
   }
 
   rectangle "第4章" as ch4 {
@@ -933,14 +975,14 @@ rectangle "Part II: 関数型スタイルのプログラミング" {
     card "map / filter / reduce"
     card "関数を返す関数"
     card "カリー化"
-    card "Ord によるソート"
+    card "Order によるソート"
   }
 
   rectangle "第5章" as ch5 {
-    card "flatten / chain"
+    card "flatten / flatMap"
     card "ネストした変換"
     card "Option との組み合わせ"
-    card "traverse"
+    card "traverse (Option.all)"
   }
 }
 
@@ -955,27 +997,27 @@ ch4 --> ch5
 | 章 | 主要概念 | キー操作 |
 |----|----------|----------|
 | 第3章 | イミュータブル | `slice`, スプレッド演算子, `readonly` |
-| 第4章 | 高階関数 | `RA.map`, `RA.filter`, `RA.reduce`, `RA.sortBy` |
-| 第5章 | 平坦化 | `RA.flatten`, `RA.chain`, `RA.traverse` |
+| 第4章 | 高階関数 | `Arr.map`, `Arr.filter`, `Arr.reduce`, `Arr.sort` |
+| 第5章 | 平坦化 | `Arr.flatten`, `Arr.flatMap`, `Option.all` |
 
-### Scala vs TypeScript fp-ts 比較
+### Scala vs TypeScript Effect 比較
 
-| Scala | TypeScript (fp-ts) | 説明 |
+| Scala | TypeScript (Effect) | 説明 |
 |-------|-------------------|------|
 | `list.appended(x)` | `[...list, x]` | 末尾に追加 |
 | `list.slice(a, b)` | `list.slice(a, b)` | スライス |
-| `list.map(f)` | `pipe(list, RA.map(f))` | map |
-| `list.filter(p)` | `pipe(list, RA.filter(p))` | filter |
-| `list.foldLeft(z)(f)` | `pipe(list, RA.reduce(z, f))` | reduce |
-| `list.flatMap(f)` | `pipe(list, RA.chain(f))` | flatMap |
-| `list.flatten` | `pipe(list, RA.flatten)` | flatten |
-| `list.sortBy(f)` | `pipe(list, RA.sortBy([ord]))` | sortBy |
+| `list.map(f)` | `pipe(list, Arr.map(f))` | map |
+| `list.filter(p)` | `pipe(list, Arr.filter(p))` | filter |
+| `list.foldLeft(z)(f)` | `pipe(list, Arr.reduce(z, f))` | reduce |
+| `list.flatMap(f)` | `pipe(list, Arr.flatMap(f))` | flatMap |
+| `list.flatten` | `pipe(list, Arr.flatten)` | flatten |
+| `list.sortBy(f)` | `pipe(list, Arr.sort(Order.mapInput(Order.Number, f)))` | sortBy（キーが数値の場合） |
 
 ### 重要な法則
 
 1. **イミュータブルデータ**: 元のデータは変更せず、新しいデータを作成する
 2. **関数は値**: 関数を引数として渡したり、戻り値として返したりできる
-3. **chain パターン**: ネストした構造を平坦化しながら変換する
+3. **flatMap パターン**: ネストした構造を平坦化しながら変換する
 4. **traverse パターン**: 効果（Option等）を反転させてリスト全体を扱う
 
 ### 次のステップ
@@ -983,7 +1025,7 @@ ch4 --> ch5
 Part III では、以下のトピックを学びます:
 
 - `Option` 型による安全なエラーハンドリング
-- `Either` 型と複合的なエラー処理
+- `Result` 型と複合的なエラー処理
 - エラー処理のパターン
 
 ---
@@ -1035,8 +1077,7 @@ const countWhere = <T>(
 <summary>解答</summary>
 
 ```typescript
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
+import { Array as Arr, pipe } from 'effect'
 
 const countWhere = <T>(
   list: readonly T[],
@@ -1044,7 +1085,7 @@ const countWhere = <T>(
 ): number =>
   pipe(
     list,
-    RA.filter(predicate),
+    Arr.filter(predicate),
     (filtered) => filtered.length
   )
 
@@ -1055,15 +1096,15 @@ const countWhere2 = <T>(
 ): number =>
   pipe(
     list,
-    RA.reduce(0, (count, elem) => (predicate(elem) ? count + 1 : count))
+    Arr.reduce(0, (count, elem) => (predicate(elem) ? count + 1 : count))
   )
 ```
 
 </details>
 
-### 問題 3: chain の活用
+### 問題 3: flatMap の活用
 
-以下のネストした配列を chain で平坦化してください。
+以下のネストした配列の要素を `flatMap` で組み合わせてください。
 
 ```typescript
 const nested = [[1, 2], [10, 20], [100, 200]]
@@ -1075,18 +1116,17 @@ const nested = [[1, 2], [10, 20], [100, 200]]
 <summary>解答</summary>
 
 ```typescript
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
+import { Array as Arr, pipe } from 'effect'
 
 const result = pipe(
   [1, 2],
-  RA.chain((x) =>
+  Arr.flatMap((x) =>
     pipe(
       [10, 20],
-      RA.chain((y) =>
+      Arr.flatMap((y) =>
         pipe(
           [100, 200],
-          RA.map((z) => x + y + z)
+          Arr.map((z) => x + y + z)
         )
       )
     )
@@ -1098,9 +1138,9 @@ const result = pipe(
 
 </details>
 
-### 問題 4: chain によるフィルタリング
+### 問題 4: flatMap によるフィルタリング
 
-filter を使わずに、chain だけで偶数のみを抽出するコードを書いてください。
+filter を使わずに、`flatMap` だけで偶数のみを抽出するコードを書いてください。
 
 ```typescript
 const numbers = [1, 2, 3, 4, 5, 6]
@@ -1111,19 +1151,18 @@ const numbers = [1, 2, 3, 4, 5, 6]
 <summary>解答</summary>
 
 ```typescript
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
+import { Array as Arr, pipe } from 'effect'
 
 const evenNumbers = pipe(
   numbers,
-  RA.chain((n) => (n % 2 === 0 ? [n] : []))
+  Arr.flatMap((n) => (n % 2 === 0 ? [n] : []))
 )
 
 // または関数に分離
 const evenFilter = (n: number): readonly number[] =>
   n % 2 === 0 ? [n] : []
 
-const evenNumbers2 = pipe(numbers, RA.chain(evenFilter))
+const evenNumbers2 = pipe(numbers, Arr.flatMap(evenFilter))
 ```
 
 </details>

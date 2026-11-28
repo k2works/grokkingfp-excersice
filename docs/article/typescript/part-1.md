@@ -1,6 +1,8 @@
 # Part I: 関数型プログラミングの基礎
 
-本章では、関数型プログラミング（FP）の基本概念を TypeScript と fp-ts を使って学びます。命令型プログラミングとの違いを理解し、純粋関数の利点を実感することが目標です。
+本章では、関数型プログラミング（FP）の基本概念を TypeScript と [Effect](https://effect.website/) を使って学びます。命令型プログラミングとの違いを理解し、純粋関数の利点を実感することが目標です。
+
+サンプルコードは Effect v4 系（`effect@4.1.7`）を前提としています。v4 は以前のバージョンと API 名が異なる部分があるため、ドキュメントは [v4 のページ](https://effect.website/docs/v4/getting-started/installation) を参照してください。
 
 ---
 
@@ -93,12 +95,12 @@ note bottom of body : 関数本体（式）
 @enduml
 ```
 
-### 1.4 fp-ts の pipe を使った関数合成
+### 1.4 Effect の pipe を使った関数合成
 
-TypeScript では fp-ts の `pipe` を使って関数を合成できます。
+TypeScript では Effect の `pipe` を使って関数を合成できます。
 
 ```typescript
-import { pipe } from 'fp-ts/function'
+import { pipe } from 'effect'
 
 // 文字列を大文字にして反転する
 const transformString = (s: string): string =>
@@ -117,7 +119,7 @@ const transformNumber = (x: number): number =>
   )
 ```
 
-`pipe` は左から右へデータが流れるように読めるため、可読性が向上します。
+`pipe(x, f, g)` は `g(f(x))` と同じ意味です。左から右へデータが流れるように読めるため、可読性が向上します。詳しくは [Building Pipelines](https://effect.website/docs/v4/getting-started/building-pipelines) を参照してください。
 
 ### 1.5 学習ポイント
 
@@ -224,9 +226,12 @@ class ShoppingCartBad {
 const getDiscountPercentage = (items: readonly string[]): number =>
   items.includes('Book') ? 5 : 0
 
+const calculateDiscount = (price: number, discountPercent: number): number =>
+  (price * discountPercent) / 100
+
 const calculateFinalPrice = (price: number, items: readonly string[]): number => {
   const discountPercent = getDiscountPercentage(items)
-  const discount = (price * discountPercent) / 100
+  const discount = calculateDiscount(price, discountPercent)
   return price - discount
 }
 ```
@@ -277,48 +282,47 @@ const getTipPercentage = (names: readonly string[]): number => {
 - 1-5人のグループ → 10% のチップ
 - 0人（空リスト） → 0% のチップ
 
-### 2.5 fp-ts を使ったリスト操作
+### 2.5 Effect を使ったリスト操作
 
-fp-ts の `ReadonlyArray` モジュールを使って、型安全なリスト操作ができます。
+Effect の [`Array` モジュール](https://effect.website/docs/v4/api/effect/Array) を使って、型安全なリスト操作ができます。JavaScript 標準の `Array` と名前が重ならないように、本書では `Arr` という別名でインポートします。`Arr` の関数は通常の配列をそのまま受け取り、元の配列は変更しません。
 
 ```typescript
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
+import { Array as Arr, pipe } from 'effect'
 
 // 全ての要素を2倍にする
 const doubleAll = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.map((n) => n * 2)
+    Arr.map((n) => n * 2)
   )
 
 // 正の数のみをフィルタリング
 const filterPositive = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.filter((n) => n > 0)
+    Arr.filter((n) => n > 0)
   )
 
 // リストの合計
 const sumList = (numbers: readonly number[]): number =>
   pipe(
     numbers,
-    RA.reduce(0, (acc, n) => acc + n)
+    Arr.reduce(0, (acc, n) => acc + n)
   )
 ```
 
 ### 2.6 Option を使った安全な平均計算
 
-空リストの場合に null/undefined を返す代わりに、`Option` 型を使います。
+空リストの場合に null/undefined を返す代わりに、[`Option` 型](https://effect.website/docs/v4/data-types/option) を使います。`Option` は値がある `Some` か、値がない `None` のどちらかです。`Option.liftPredicate` は、条件を満たせば `Some`、満たさなければ `None` を返す関数を作ります。
 
 ```typescript
-import * as O from 'fp-ts/Option'
+import { Option, pipe } from 'effect'
 
-const average = (numbers: readonly number[]): O.Option<number> =>
+const average = (numbers: readonly number[]): Option.Option<number> =>
   pipe(
     numbers,
-    O.fromPredicate((arr) => arr.length > 0),
-    O.map((arr) => sumList(arr) / arr.length)
+    Option.liftPredicate((arr: readonly number[]) => arr.length > 0),
+    Option.map((arr) => sumList(arr) / arr.length)
   )
 
 // 使用例
@@ -378,15 +382,22 @@ applyTwice((x) => x * 2, 3)  // => 12
 const compose = <A, B, C>(f: (b: B) => C, g: (a: A) => B): ((a: A) => C) =>
   (a) => f(g(a))
 
-// fp-ts の flow を使った関数合成
-import { flow } from 'fp-ts/function'
+// Effect の flow を使った関数合成
+import { flow } from 'effect'
+
+const composeWithFlow = <A, B, C>(
+  f: (a: A) => B,
+  g: (b: B) => C
+): ((a: A) => C) => flow(f, g)
 
 const double = (x: number) => x * 2
 const addOne = (x: number) => x + 1
-const doubleThenAdd = flow(double, addOne)
+const doubleThenAdd = composeWithFlow(double, addOne)
 
 doubleThenAdd(5)  // => 11
 ```
+
+`pipe` は値を受け取ってすぐに関数を適用するのに対し、`flow` は関数だけを受け取って新しい関数を作ります。
 
 ---
 
@@ -408,7 +419,7 @@ rectangle "Part I: 関数型プログラミングの基礎" {
   rectangle "第2章" as ch2 {
     card "純粋関数"
     card "副作用の排除"
-    card "fp-ts の基本操作"
+    card "Effect の基本操作"
     card "参照透過性"
   }
 }
@@ -427,15 +438,15 @@ ch1 --> ch2
 5. **readonly**を使ってイミュータブルなデータを表現する
 6. **Option**を使って null/undefined を型安全に扱う
 
-### Scala vs TypeScript fp-ts 比較
+### Scala vs TypeScript Effect 比較
 
-| Scala | TypeScript (fp-ts) | 説明 |
+| Scala | TypeScript (Effect) | 説明 |
 |-------|-------------------|------|
 | `def f(x: Int): Int` | `const f = (x: number): number =>` | 関数定義 |
 | `List(1, 2, 3)` | `[1, 2, 3] as const` | イミュータブルリスト |
-| `list.map(f)` | `pipe(list, RA.map(f))` | map 操作 |
-| `list.filter(p)` | `pipe(list, RA.filter(p))` | filter 操作 |
-| `list.foldLeft(z)(f)` | `pipe(list, RA.reduce(z, f))` | fold/reduce |
+| `list.map(f)` | `pipe(list, Arr.map(f))` | map 操作 |
+| `list.filter(p)` | `pipe(list, Arr.filter(p))` | filter 操作 |
+| `list.foldLeft(z)(f)` | `pipe(list, Arr.reduce(z, f))` | fold/reduce |
 | `f andThen g` | `flow(f, g)` | 関数合成（左から右） |
 | `f compose g` | `compose(f, g)` | 関数合成（右から左） |
 
@@ -443,10 +454,10 @@ ch1 --> ch2
 
 Part II では、以下のトピックを学びます:
 
-- イミュータブルなデータ操作（ReadonlyArray）
+- イミュータブルなデータ操作（`readonly` 配列と `Array` モジュール）
 - 高階関数（関数を値として扱う）
-- `chain`（flatMap）とネスト構造の平坦化
-- `sequenceT` による複数の効果の合成
+- `flatMap` とネスト構造の平坦化
+- `Option.all` による複数の `Option` の合成
 
 ---
 
@@ -502,7 +513,7 @@ const processString = (s: string): number => {
 <summary>解答</summary>
 
 ```typescript
-import { pipe } from 'fp-ts/function'
+import { pipe } from 'effect'
 
 const toUpper = (s: string): string => s.toUpperCase()
 const reverse = (s: string): string => s.split('').reverse().join('')
@@ -519,9 +530,9 @@ const processString = (s: string): number =>
 
 </details>
 
-### 問題 3: fp-ts を使ったリスト操作
+### 問題 3: Effect を使ったリスト操作
 
-以下の関数を fp-ts の `ReadonlyArray` モジュールを使って実装してください。
+以下の関数を Effect の `Array` モジュールを使って実装してください。
 
 1. リストの全ての要素を3倍にする関数
 2. 10より大きい数のみをフィルタリングする関数
@@ -531,28 +542,27 @@ const processString = (s: string): number =>
 <summary>解答</summary>
 
 ```typescript
-import { pipe } from 'fp-ts/function'
-import * as RA from 'fp-ts/ReadonlyArray'
+import { Array as Arr, pipe } from 'effect'
 
 // 1. 全ての要素を3倍にする
 const tripleAll = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.map((n) => n * 3)
+    Arr.map((n) => n * 3)
   )
 
 // 2. 10より大きい数のみをフィルタリング
 const filterGreaterThanTen = (numbers: readonly number[]): readonly number[] =>
   pipe(
     numbers,
-    RA.filter((n) => n > 10)
+    Arr.filter((n) => n > 10)
   )
 
 // 3. リストの積を計算
 const product = (numbers: readonly number[]): number =>
   pipe(
     numbers,
-    RA.reduce(1, (acc, n) => acc * n)
+    Arr.reduce(1, (acc, n) => acc * n)
   )
 ```
 
